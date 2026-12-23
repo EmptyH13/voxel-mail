@@ -38,7 +38,9 @@ export function CameraRig({ panelOpen }: { panelOpen: boolean }) {
     shift.current += ((panelOpen ? 1 : 0) - shift.current) * (1 - Math.exp(-delta * 4));
     const wide = size.width >= 1024;
     const x = wide ? size.width * 0.2 * shift.current : 0;
-    const y = wide ? size.height * 0.04 : size.height * (0.06 + 0.26 * shift.current);
+    // Without an open inbox the form is at the top, so the mailbox moves down.
+    const [closedY, openY] = wide ? [-0.13, 0.04] : [-0.17, 0.32];
+    const y = size.height * (closedY + (openY - closedY) * shift.current);
     camera.setViewOffset(size.width, size.height, x, y, size.width, size.height);
   });
 

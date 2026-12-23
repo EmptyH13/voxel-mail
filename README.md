@@ -176,8 +176,8 @@ Your domain never sends mail, so tell other servers to reject anything that clai
 - Typing the alias is enough; the domain is filled in. The inbox refreshes every 10 seconds while the tab is visible.
 - A missing, private or disabled address looks exactly like an empty inbox.
 - After opening 6 different addresses without messages in 15 minutes, Turnstile is required.
-- The 3D view lowers its quality on slow devices. The simple view is used without WebGL, with reduced motion or on weak
-  phones, and can be chosen by hand.
+- The 3D view lowers its quality on slow devices. A flat 2D view replaces it without WebGL, with reduced motion or on
+  weak phones.
 
 ## Security
 

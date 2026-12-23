@@ -7,7 +7,7 @@ export function FlatScene(props: { doorOpen: boolean; hasMail: boolean; panelOpe
       viewBox="0 0 96 64"
       preserveAspectRatio="xMidYMax slice"
       shapeRendering="crispEdges"
-      className={`absolute inset-y-0 h-full ${panelOpen ? "left-0 w-full lg:-left-[40%] lg:w-[140%]" : "left-0 w-full"}`}
+      className={`absolute inset-y-0 h-full overflow-visible ${panelOpen ? "left-0 w-full lg:-left-[40%] lg:w-[140%]" : "left-0 w-full translate-y-[13%]"}`}
     >
       <defs>
         <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">

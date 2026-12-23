@@ -24,7 +24,7 @@ class SceneBoundary extends Component<{ onFailure: () => void; children: ReactNo
 }
 
 export function Home({ domain, siteKey }: { domain: string; siteKey: string }) {
-  const { mode, choose, fail } = useViewMode();
+  const { mode, fail } = useViewMode();
   const [alias, setAlias] = useState("");
   const [invalid, setInvalid] = useState("");
   const [burst, setBurst] = useState({ id: 0, count: 0 });
@@ -53,7 +53,7 @@ export function Home({ domain, siteKey }: { domain: string; siteKey: string }) {
   const challenge = status === "challenge" && <Turnstile siteKey={siteKey} onToken={solve} />;
 
   return (
-    <div className="fixed inset-0 overflow-hidden bg-[#9cc6e6]">
+    <div className={`fixed inset-0 overflow-hidden ${mode === "2d" ? "bg-[#3f86d8]" : "bg-[#9cc6e6]"}`}>
       {mode === "3d" && (
         <SceneBoundary onFailure={fail}>
           <div className="absolute inset-0">
@@ -69,18 +69,11 @@ export function Home({ domain, siteKey }: { domain: string; siteKey: string }) {
       )}
       {mode === "2d" && <FlatScene doorOpen={hasMail} hasMail={hasMail} panelOpen={Boolean(inbox)} />}
 
-      <div className="pointer-events-none absolute inset-0 flex flex-col justify-between gap-4 p-3 sm:p-5">
-        <header className="flex items-start justify-between gap-3">
+      <div
+        className={`pointer-events-none absolute inset-0 flex flex-col gap-4 p-3 sm:p-5 ${inbox ? "justify-between" : ""}`}
+      >
+        <header className="flex items-start">
           <p className="slab px-4 py-1.5 font-pixel text-2xl break-all">{domain}</p>
-          {mode && (
-            <button
-              className="btn pointer-events-auto shrink-0"
-              type="button"
-              onClick={() => choose(mode === "3d" ? "2d" : "3d")}
-            >
-              {mode === "3d" ? "Simple view" : "3D view"}
-            </button>
-          )}
         </header>
 
         <main

@@ -2,11 +2,9 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 
-export type ViewMode = "3d" | "2d";
+type ViewMode = "3d" | "2d";
 
-const KEY = "view-mode";
 const listeners = new Set<() => void>();
-let choice: ViewMode | null | undefined;
 let detected: ViewMode | undefined;
 let failed = false;
 
@@ -23,21 +21,7 @@ function detect(): ViewMode {
   return /swiftshader|llvmpipe|software|basic render/i.test(renderer) ? "2d" : "3d";
 }
 
-function read(): ViewMode {
-  if (failed) return "2d";
-  if (choice === undefined) {
-    try {
-      const saved = localStorage.getItem(KEY);
-      choice = saved === "2d" || saved === "3d" ? saved : null;
-    } catch {
-      choice = null;
-    }
-  }
-  detected ??= detect();
-  return choice ?? detected;
-}
-
-const notify = () => listeners.forEach((listener) => listener());
+const read = (): ViewMode => (failed ? "2d" : (detected ??= detect()));
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
@@ -45,19 +29,9 @@ const subscribe = (listener: () => void) => {
 
 export function useViewMode() {
   const mode = useSyncExternalStore<ViewMode | null>(subscribe, read, () => null);
-  const choose = useCallback((next: ViewMode) => {
-    failed = false;
-    choice = next;
-    try {
-      localStorage.setItem(KEY, next);
-    } catch {
-      // Private browsing may block storage; the choice still applies to this visit.
-    }
-    notify();
-  }, []);
   const fail = useCallback(() => {
     failed = true;
-    notify();
+    listeners.forEach((listener) => listener());
   }, []);
-  return { mode, choose, fail };
+  return { mode, fail };
 }
