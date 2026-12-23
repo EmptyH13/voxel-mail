@@ -1,0 +1,64 @@
+{
+  "name": "voxel-mail",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "prisma generate && next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate deploy",
+    "mailbox": "tsx --conditions=react-server --env-file=.env scripts/mailbox.ts",
+    "postinstall": "prisma generate",
+    "seed:admin": "tsx --conditions=react-server --env-file=.env scripts/admin.ts",
+    "local:db": "tsx scripts/local-db.ts"
+  },
+  "dependencies": {
+    "@node-rs/argon2": "^2.2.2",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
+    "aws4fetch": "^1.0.20",
+    "dompurify": "^3.5.2",
+    "next": "^16.5.3",
+    "pg": "^8.23.1",
+    "postal-mime": "^4.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "server-only": "^0.0.1",
+    "three": "^0.188.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@neon/config": "^1.19.0",
+    "@neon/env": "^2.1.32",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.4",
+    "@types/three": "^0.188.0",
+    "embedded-postgres": "^19.0.0-beta.20",
+    "prisma": "^7.10.1",
+    "qrcode": "^1.5.4",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "prisma@7.10.1": true,
+    "@prisma/engines@7.10.1": true
+  },
+  "overrides": {
+    "effect": "^3.22.6",
+    "mysql2": "^3.27.0"
+  }
+}

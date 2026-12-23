@@ -1,0 +1,19 @@
+name = "voxel-mail-inbound"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+
+[vars]
+MAIL_DOMAIN = "mc-connect.site"
+WEB_URL = "https://mc-connect.site"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "voxel"
+
+[triggers]
+crons = ["*/15 * * * *"]
+
+[observability]
+enabled = true

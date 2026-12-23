@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+@theme {
+  --color-night: #15181b;
+  --color-stone: #24292d;
+  --color-stone-light: #323a3f;
+  --color-edge: #0a0c0d;
+  --color-text: #edf0ea;
+  --color-muted: #a9b3ad;
+  --color-grass: #7cc650;
+  --color-gold: #f3c550;
+  --color-redstone: #ff7a6b;
+  --font-pixel: var(--font-jersey), system-ui, sans-serif;
+  --font-sans: system-ui, "Segoe UI", Roboto, sans-serif;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply min-h-dvh bg-night font-sans text-text antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-pixel font-normal text-balance;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-gold);
+    outline-offset: 2px;
+  }
+  button,
+  select,
+  [role="switch"] {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+@layer components {
+  .slab,
+  .modal {
+    @apply border-2 border-edge bg-stone;
+    box-shadow:
+      inset 2px 2px 0 rgb(255 255 255 / 0.07),
+      inset -2px -2px 0 rgb(0 0 0 / 0.3);
+  }
+  .btn {
+    @apply inline-flex min-h-10 items-center justify-center gap-2 border-2 border-edge bg-stone-light px-4 py-1.5 text-sm font-semibold text-text;
+    box-shadow:
+      inset 2px 2px 0 rgb(255 255 255 / 0.16),
+      inset -2px -2px 0 rgb(0 0 0 / 0.35);
+  }
+  .btn:hover:not(:disabled) {
+    filter: brightness(1.15);
+  }
+  .btn:active:not(:disabled) {
+    box-shadow:
+      inset 2px 2px 0 rgb(0 0 0 / 0.35),
+      inset -2px -2px 0 rgb(255 255 255 / 0.1);
+  }
+  .btn:disabled {
+    @apply opacity-50;
+  }
+  .btn-main {
+    @apply bg-grass text-night;
+  }
+  .btn-danger {
+    @apply bg-redstone text-night;
+  }
+  .field {
+    @apply min-h-10 w-full border-2 border-edge bg-night px-3 py-1.5 text-base text-text placeholder:text-muted;
+    box-shadow: inset 2px 2px 0 rgb(0 0 0 / 0.4);
+  }
+  .label {
+    @apply mb-1 block text-sm text-muted;
+  }
+  .modal {
+    @apply m-auto max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto p-5 text-text;
+  }
+  .modal::backdrop {
+    background: rgb(0 0 0 / 0.7);
+  }
+}

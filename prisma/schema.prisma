@@ -1,0 +1,151 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Visibility {
+  PUBLIC
+  PRIVATE
+}
+
+enum AttachmentStatus {
+  STORED
+  BLOCKED_TYPE
+  TOO_LARGE
+  TOO_MANY
+  STORAGE_FULL
+}
+
+model Admin {
+  id             String     @id @default(uuid()) @db.Uuid
+  username       String     @unique
+  passwordHash   String
+  totpSecretEnc  String?
+  totpEnabledAt  DateTime?  @db.Timestamptz(3)
+  lastTotpStep   Int?
+  failedAttempts Int        @default(0)
+  lockedUntil    DateTime?  @db.Timestamptz(3)
+  createdAt      DateTime   @default(now()) @db.Timestamptz(3)
+  sessions       Session[]
+  auditLogs      AuditLog[]
+}
+
+model Session {
+  id         String   @id @default(uuid()) @db.Uuid
+  tokenHash  String   @unique
+  adminId    String   @db.Uuid
+  admin      Admin    @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  lastSeenAt DateTime @default(now()) @db.Timestamptz(3)
+  expiresAt  DateTime @db.Timestamptz(3)
+
+  @@index([adminId])
+  @@index([expiresAt])
+}
+
+model Mailbox {
+  id         String     @id @default(uuid()) @db.Uuid
+  localPart  String
+  domain     String
+  visibility Visibility @default(PUBLIC)
+  active     Boolean    @default(true)
+  createdAt  DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime   @updatedAt @db.Timestamptz(3)
+  messages   Message[]
+  accounts   Account[]
+
+  @@unique([localPart, domain])
+  @@index([createdAt])
+}
+
+model Message {
+  id          String       @id @default(uuid()) @db.Uuid
+  inboundId   String       @unique @db.Uuid
+  mailboxId   String       @db.Uuid
+  mailbox     Mailbox      @relation(fields: [mailboxId], references: [id], onDelete: Cascade)
+  fromAddress String
+  fromName    String?
+  toAddress   String
+  subject     String
+  text        String?
+  html        String?
+  truncated   Boolean      @default(false)
+  sizeBytes   Int
+  sentAt      DateTime?    @db.Timestamptz(3)
+  receivedAt  DateTime     @db.Timestamptz(3)
+  attachments Attachment[]
+
+  @@index([mailboxId, receivedAt(sort: Desc)])
+  @@index([receivedAt])
+}
+
+model Attachment {
+  id          String           @id @default(uuid()) @db.Uuid
+  messageId   String           @db.Uuid
+  message     Message          @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  filename    String
+  contentType String
+  sizeBytes   Int
+  contentId   String?
+  status      AttachmentStatus
+  r2Key       String?          @unique
+
+  @@index([messageId])
+  @@index([status])
+}
+
+model Account {
+  id              String    @id @default(uuid()) @db.Uuid
+  platform        String
+  mail            String
+  passwordEnc     String?
+  keyRecoveryEnc  String?
+  securityMailEnc String?
+  notes           String?
+  mailboxId       String?   @db.Uuid
+  mailbox         Mailbox?  @relation(fields: [mailboxId], references: [id], onDelete: SetNull)
+  publishedAt     DateTime  @default(now()) @map("published_at") @db.Timestamptz(3)
+  editedAt        DateTime? @map("edited_at") @db.Timestamptz(3)
+
+  @@index([publishedAt(sort: Desc)])
+  @@index([platform])
+  @@index([mailboxId])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  adminId    String?  @db.Uuid
+  admin      Admin?   @relation(fields: [adminId], references: [id], onDelete: SetNull)
+  action     String
+  targetType String?
+  targetId   String?
+  meta       Json?
+  ip         String?
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt(sort: Desc)])
+  @@index([action, createdAt(sort: Desc)])
+}
+
+model RateLimit {
+  key     String   @id
+  count   Int
+  resetAt DateTime @db.Timestamptz(3)
+
+  @@index([resetAt])
+}
+
+model InboxMiss {
+  ip        String
+  target    String
+  expiresAt DateTime @db.Timestamptz(3)
+
+  @@id([ip, target])
+  @@index([expiresAt])
+}
