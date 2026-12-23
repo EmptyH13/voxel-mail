@@ -1,10 +1,12 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Component, type FormEvent, type ReactNode, useCallback, useState } from "react";
+import { Component, type FormEvent, type ReactNode, useCallback, useEffect, useEffectEvent, useState } from "react";
+import { useLocale } from "@/components/locale";
+import { Turnstile } from "@/components/turnstile";
 import { FlatScene } from "./flat-scene";
 import { InboxPanel } from "./inbox-panel";
-import { Turnstile } from "@/components/turnstile";
+import { useMailAlert } from "./use-mail-alert";
 import { useInbox } from "./use-inbox";
 import { useViewMode } from "./use-view-mode";
 
@@ -23,27 +25,67 @@ class SceneBoundary extends Component<{ onFailure: () => void; children: ReactNo
   }
 }
 
+const ALIAS = /^[a-z0-9](?:[a-z0-9._+-]*[a-z0-9])?$/;
+
+// The address travels in the hash, so it never reaches the server logs.
+function aliasFromLink(): string {
+  try {
+    const alias = decodeURIComponent(location.hash.slice(1)).toLowerCase();
+    return ALIAS.test(alias) ? alias : "";
+  } catch {
+    return "";
+  }
+}
+
 export function Home({ domain, siteKey }: { domain: string; siteKey: string }) {
+  const { t, translate } = useLocale();
   const { mode, fail } = useViewMode();
   const [alias, setAlias] = useState("");
   const [invalid, setInvalid] = useState("");
   const [burst, setBurst] = useState({ id: 0, count: 0 });
-  const onArrival = useCallback((count: number) => {
-    if (count) setBurst((current) => ({ id: current.id + 1, count }));
-  }, []);
+  const { sound, toggleSound, alertMail } = useMailAlert();
+  const onArrival = useCallback(
+    (count: number, isNew: boolean) => {
+      if (!count) return;
+      setBurst((current) => ({ id: current.id + 1, count }));
+      if (isNew) alertMail(count);
+    },
+    [alertMail],
+  );
   const { inbox, status, error, open, solve, close, reload, wait } = useInbox(onArrival);
   const hasMail = Boolean(inbox?.messages.length);
+  const openAlias = inbox?.address.split("@")[0];
+
+  const followLink = useEffectEvent(() => {
+    const linked = aliasFromLink();
+    if (!linked || linked === openAlias) return;
+    setAlias(linked);
+    void open(`${linked}@${domain}`);
+  });
+  useEffect(() => {
+    followLink();
+    window.addEventListener("hashchange", followLink);
+    return () => window.removeEventListener("hashchange", followLink);
+  }, []);
+  useEffect(() => {
+    if (openAlias) history.replaceState(null, "", `#${encodeURIComponent(openAlias)}`);
+  }, [openAlias]);
+
+  function leaveInbox() {
+    history.replaceState(null, "", location.pathname);
+    close();
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault();
     const value = alias.trim().toLowerCase();
     const [name = "", host] = value.split("@");
     if (host !== undefined && host !== domain) {
-      setInvalid(`Only @${domain} addresses can be opened here.`);
+      setInvalid(t.onlyDomain(domain));
       return;
     }
-    if (!/^[a-z0-9](?:[a-z0-9._+-]*[a-z0-9])?$/.test(name)) {
-      setInvalid("Type the part before the @: letters, numbers, dots or dashes.");
+    if (!ALIAS.test(name)) {
+      setInvalid(t.invalidName);
       return;
     }
     setInvalid("");
@@ -53,7 +95,7 @@ export function Home({ domain, siteKey }: { domain: string; siteKey: string }) {
   const challenge = status === "challenge" && (
     <Turnstile
       siteKey={siteKey}
-      label="Quick check before opening more inboxes:"
+      label={t.checkInboxes}
       onToken={solve}
     />
   );
@@ -93,17 +135,19 @@ export function Home({ domain, siteKey }: { domain: string; siteKey: string }) {
             <InboxPanel
               key={inbox.address}
               inbox={inbox}
-              error={error}
+              error={translate(error)}
               challenge={challenge}
-              onClose={close}
+              onClose={leaveInbox}
               onReload={reload}
+              sound={sound}
+              onToggleSound={toggleSound}
             />
           ) : (
             <form onSubmit={submit} noValidate className="slab pointer-events-auto p-4 sm:p-5">
-              <h1 className="text-3xl sm:text-4xl">Open your inbox</h1>
-              <p className="mt-1 text-muted">No password needed. Just the address.</p>
+              <h1 className="text-3xl sm:text-4xl">{t.title}</h1>
+              <p className="mt-1 text-muted">{t.noPassword}</p>
               <label className="mt-4 block" htmlFor="alias">
-                <span className="label">Type your email</span>
+                <span className="label">{t.typeEmail}</span>
               </label>
               <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
                 <div className="field flex items-center gap-1 focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-gold">
@@ -112,7 +156,7 @@ export function Home({ domain, siteKey }: { domain: string; siteKey: string }) {
                     className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted"
                     value={alias}
                     onChange={(event) => setAlias(event.target.value)}
-                    placeholder="name"
+                    placeholder={t.namePlaceholder}
                     autoCapitalize="none"
                     autoComplete="off"
                     autoCorrect="off"
@@ -125,29 +169,27 @@ export function Home({ domain, siteKey }: { domain: string; siteKey: string }) {
                   {!alias.includes("@") && <span className="shrink-0 text-muted">@{domain}</span>}
                 </div>
                 <button className="btn btn-main px-6 text-base" disabled={status === "loading" || wait > 0}>
-                  {status === "loading" ? "Opening…" : wait > 0 ? `Wait ${wait}s` : "Open inbox"}
+                  {status === "loading" ? t.opening : wait > 0 ? t.wait(wait) : t.openInbox}
                 </button>
               </div>
               {wait > 0 && (
-                <p className="mt-3 text-sm text-muted">
-                  You can open another inbox when the countdown ends.
-                </p>
+                <p className="mt-3 text-sm text-muted">{t.waitHelp}</p>
               )}
               {(invalid || error) && (
                 <p role="alert" className="mt-3 text-redstone">
-                  {invalid || error}
+                  {invalid || translate(error)}
                 </p>
               )}
               {challenge}
               <p id="alias-help" className="mt-3 text-sm text-gold">
-                Anyone who knows this address can read its inbox.
+                {t.publicWarning}
               </p>
             </form>
           )}
         </main>
       </div>
       <p aria-live="polite" className="sr-only">
-        {inbox && `${inbox.messages.length} messages`}
+        {inbox && t.messageCount(inbox.messages.length)}
       </p>
     </div>
   );

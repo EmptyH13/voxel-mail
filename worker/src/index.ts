@@ -15,6 +15,10 @@ interface Envelope {
 const RAW_PREFIX = "raw/";
 const RETRY_AFTER_MS = 2 * 60_000;
 const RETRY_BATCH = 10;
+const BACKUP_PREFIX = "backup/";
+const BACKUP_HOURS_UTC = [6, 7];
+const BACKUP_DAYS = 14;
+const MAX_BACKUP_STEPS = 30;
 
 async function sign(secret: string, payload: string): Promise<string> {
   const encoder = new TextEncoder();
@@ -59,6 +63,56 @@ async function isAccepted(env: Env, to: string): Promise<boolean> {
   }
 }
 
+async function retryPending(env: Env) {
+  const { objects } = await env.BUCKET.list({
+    prefix: RAW_PREFIX,
+    limit: 1000,
+    include: ["customMetadata"],
+  });
+  const pending = objects
+    .filter((object) => Date.now() - object.uploaded.getTime() > RETRY_AFTER_MS)
+    .map((object) => ({ object, order: Math.random() }))
+    .sort((a, b) => a.order - b.order)
+    .slice(0, RETRY_BATCH);
+
+  for (const { object } of pending) {
+    const meta = object.customMetadata;
+    if (!meta?.to || !meta.receivedAt) continue;
+    try {
+      await post(env, "/api/inbound", {
+        id: object.key.slice(RAW_PREFIX.length, -".eml".length),
+        to: decodeURIComponent(meta.to),
+        from: decodeURIComponent(meta.from ?? ""),
+        receivedAt: meta.receivedAt,
+      } satisfies Envelope);
+    } catch (error) {
+      console.error("retry failed", object.key, String(error));
+    }
+  }
+}
+
+// Runs once a day. While it is unfinished, every cron run inside the time window tries again.
+async function backUp(env: Env, now: Date) {
+  if (!BACKUP_HOURS_UTC.includes(now.getUTCHours())) return;
+  const day = now.toISOString().slice(0, 10);
+  if (await env.BUCKET.head(`${BACKUP_PREFIX}${day}/done.json`)) return;
+
+  let cursor: unknown = null;
+  for (let step = 0; step < MAX_BACKUP_STEPS; step++) {
+    const result: { next: unknown } = await post(env, "/api/backup", { day, cursor });
+    cursor = result.next;
+    if (!cursor) break;
+  }
+  if (cursor) throw new Error("the backup has too many parts");
+
+  const oldest = new Date(now.getTime() - BACKUP_DAYS * 86_400_000).toISOString().slice(0, 10);
+  const { objects } = await env.BUCKET.list({ prefix: BACKUP_PREFIX, limit: 1000 });
+  const expired = objects
+    .map(({ key }) => key)
+    .filter((key) => key.slice(BACKUP_PREFIX.length).split("/")[0]! < oldest);
+  if (expired.length) await env.BUCKET.delete(expired);
+}
+
 export default {
   async email(message, env) {
     const to = message.to.trim().toLowerCase();
@@ -87,31 +141,12 @@ export default {
     }
   },
 
-  async scheduled(_controller, env) {
-    const { objects } = await env.BUCKET.list({
-      prefix: RAW_PREFIX,
-      limit: 1000,
-      include: ["customMetadata"],
-    });
-    const pending = objects
-      .filter((object) => Date.now() - object.uploaded.getTime() > RETRY_AFTER_MS)
-      .map((object) => ({ object, order: Math.random() }))
-      .sort((a, b) => a.order - b.order)
-      .slice(0, RETRY_BATCH);
-
-    for (const { object } of pending) {
-      const meta = object.customMetadata;
-      if (!meta?.to || !meta.receivedAt) continue;
-      try {
-        await post(env, "/api/inbound", {
-          id: object.key.slice(RAW_PREFIX.length, -".eml".length),
-          to: decodeURIComponent(meta.to),
-          from: decodeURIComponent(meta.from ?? ""),
-          receivedAt: meta.receivedAt,
-        } satisfies Envelope);
-      } catch (error) {
-        console.error("retry failed", object.key, String(error));
-      }
+  async scheduled(controller, env) {
+    await retryPending(env);
+    try {
+      await backUp(env, new Date(controller.scheduledTime));
+    } catch (error) {
+      console.error("backup failed", String(error));
     }
   },
 } satisfies ExportedHandler<Env>;

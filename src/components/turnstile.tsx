@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useLocale } from "./locale";
 
 interface TurnstileApi {
   render: (
@@ -45,6 +46,7 @@ export function Turnstile(props: {
   onToken: (token: string) => void;
 }) {
   const { siteKey, onToken } = props;
+  const { t } = useLocale();
   const container = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
 
@@ -76,7 +78,7 @@ export function Turnstile(props: {
       <div ref={container} />
       {failed && (
         <p role="alert" className="text-sm text-redstone">
-          The check could not load. Turn off your blocker for this page and reload it.
+          {t.checkFailed}
         </p>
       )}
     </div>

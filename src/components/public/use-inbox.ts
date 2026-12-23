@@ -39,7 +39,7 @@ export interface OpenInbox {
   messages: MessageSummaryDto[];
 }
 
-export function useInbox(onArrival: (count: number) => void) {
+export function useInbox(onArrival: (count: number, isNew: boolean) => void) {
   const [inbox, setInbox] = useState<OpenInbox | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "challenge">("idle");
   const [error, setError] = useState("");
@@ -61,7 +61,7 @@ export function useInbox(onArrival: (count: number) => void) {
         setInbox({ address: target, messages });
         setStatus("idle");
         startWait();
-        onArrival(messages.length);
+        onArrival(messages.length, false);
       } catch (reason) {
         if (reason instanceof ChallengeError) {
           setStatus("challenge");
@@ -101,7 +101,7 @@ export function useInbox(onArrival: (count: number) => void) {
           if (current?.address !== address) return current;
           const known = new Set(current.messages.map(({ id }) => id));
           const arrived = messages.filter(({ id }) => !known.has(id)).length;
-          if (arrived) queueMicrotask(() => onArrival(arrived));
+          if (arrived) queueMicrotask(() => onArrival(arrived, true));
           return { address, messages };
         });
         setError("");
@@ -119,7 +119,7 @@ export function useInbox(onArrival: (count: number) => void) {
       refresh.current = async () => {};
     };
   }, [address, status, onArrival]);
-  usePolling(reload, address && status === "idle" ? REFRESH_MS : null);
+  usePolling(reload, address && status === "idle" ? REFRESH_MS : null, true);
 
   return { inbox, status, error, open, solve, close, reload, wait };
 }

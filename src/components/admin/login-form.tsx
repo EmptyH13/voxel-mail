@@ -9,6 +9,7 @@ export function LoginForm(props: { base: string; domain: string; siteKey: string
   const token = useRef("");
   const waiting = useRef(false);
   const [check, setCheck] = useState(0);
+  const [needsCode, setNeedsCode] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [visible, setVisible] = useState(false);
@@ -23,8 +24,8 @@ export function LoginForm(props: { base: string; domain: string; siteKey: string
     setBusy(true);
     setError("");
     const form = event.currentTarget;
-    const { username, password } = Object.fromEntries(new FormData(form));
-    const body = { username, password, token: token.current || undefined };
+    const { username, password, code } = Object.fromEntries(new FormData(form));
+    const body = { username, password, code, token: token.current || undefined };
     token.current = "";
     waiting.current = false;
     try {
@@ -41,11 +42,14 @@ export function LoginForm(props: { base: string; domain: string; siteKey: string
       if (data?.error === "challenge") {
         waiting.current = true;
         setCheck((current) => current + 1);
+      } else if (data?.error === "code") {
+        setNeedsCode(true);
+        setCheck((current) => (current ? current + 1 : 0));
       } else {
         setError(data?.error ?? "Could not sign in.");
         // Each check works once, so the next attempt needs a new one.
         setCheck((current) => (current ? current + 1 : 0));
-        const field = form.querySelector<HTMLInputElement>("[name=password]")!;
+        const field = form.querySelector<HTMLInputElement>(needsCode ? "[name=code]" : "[name=password]")!;
         field.value = "";
         field.focus();
       }
@@ -92,6 +96,20 @@ export function LoginForm(props: { base: string; domain: string; siteKey: string
           {visible ? "Hide" : "Show"}
         </button>
       </div>
+      {needsCode && (
+        <label className="mt-4 block">
+          <span className="label">New device: 6-digit code from your authenticator app</span>
+          <input
+            className="field min-h-12 font-mono text-xl"
+            name="code"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={7}
+            required
+            autoFocus
+          />
+        </label>
+      )}
       {check > 0 && (
         <Turnstile
           key={check}

@@ -21,17 +21,22 @@ enum AttachmentStatus {
 }
 
 model Admin {
-  id             String     @id @default(uuid()) @db.Uuid
-  username       String     @unique
+  id             String          @id @default(uuid()) @db.Uuid
+  username       String          @unique
   passwordHash   String
-  failedAttempts Int        @default(0)
-  lockedUntil    DateTime?  @db.Timestamptz(3)
-  lockCount      Int        @default(0)
-  createdAt      DateTime   @default(now()) @db.Timestamptz(3)
+  failedAttempts Int             @default(0)
+  lockedUntil    DateTime?       @db.Timestamptz(3)
+  lockCount      Int             @default(0)
+  owner          Boolean         @default(false)
+  totpSecretEnc  String?
+  totpEnabledAt  DateTime?       @db.Timestamptz(3)
+  lastTotpStep   Int?
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
   mailboxes      Mailbox[]
   accounts       Account[]
   sessions       Session[]
   auditLogs      AuditLog[]
+  blockedSenders BlockedSender[]
 }
 
 model Session {
@@ -137,6 +142,22 @@ model AuditLog {
 
   @@index([createdAt(sort: Desc)])
   @@index([action, createdAt(sort: Desc)])
+}
+
+model BlockedSender {
+  id        String   @id @default(uuid()) @db.Uuid
+  adminId   String   @db.Uuid
+  admin     Admin    @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  pattern   String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([adminId, pattern])
+}
+
+model Backup {
+  day        String   @id
+  messages   Int
+  finishedAt DateTime @default(now()) @db.Timestamptz(3)
 }
 
 model RateLimit {

@@ -25,6 +25,7 @@ interface Authenticated<T> {
   input: T;
   id: string;
   adminId: string;
+  owner: boolean;
   sessionId: string;
   ip: string;
   request: Request;
@@ -102,6 +103,7 @@ export function adminRoute<S extends z.ZodType>(
         input: await readInput(request, schema),
         id,
         adminId: session.admin.id,
+        owner: session.admin.owner,
         sessionId: session.id,
         ip: clientIp(request.headers),
         request,

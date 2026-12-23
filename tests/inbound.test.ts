@@ -19,6 +19,12 @@ const bucket = {
         .map(([key, value]) => ({ key, uploaded: value.uploaded, customMetadata: value.meta })),
     };
   },
+  async head(key: string) {
+    return objects.get(key) ?? null;
+  },
+  async delete(keys: string[]) {
+    keys.forEach((key) => objects.delete(key));
+  },
 };
 const workerEnv = {
   BUCKET: bucket,
@@ -45,6 +51,7 @@ beforeAll(async () => {
   ({ db } = await import("@/lib/db"));
   routes = {
     "/api/inbound": (await import("@/app/api/inbound/route")).POST,
+    "/api/backup": (await import("@/app/api/backup/route")).POST,
     "/api/inbound/check": (await import("@/app/api/inbound/check/route")).POST,
   };
   worker = (await import("../worker/src/index")).default as unknown as typeof worker;
@@ -170,6 +177,88 @@ it("rejects unsigned requests", async () => {
     const response = await route(new Request(`https://web.test${path}`, { method: "POST", body: "{}" }));
     expect(response.status).toBe(401);
   }
+});
+
+it("throws away mail from blocked senders and their subdomains", async () => {
+  const { adminId } = await db().mailbox.findFirstOrThrow();
+  await db().blockedSender.create({ data: { adminId, pattern: "@gmail.com" } });
+  await deliver("hola@test.com", mime([{ name: "a.pdf", content: Buffer.from("%PDF-1") }]));
+  expect(await db().message.count()).toBe(0);
+  expect(objects.size).toBe(0);
+  await db().blockedSender.updateMany({ data: { pattern: "ana@gmail.com" } });
+  await deliver("hola@test.com");
+  expect(await db().message.count()).toBe(0);
+  await db().blockedSender.updateMany({ data: { pattern: "@mail.com" } });
+  await deliver("hola@test.com");
+  expect(await db().message.count()).toBe(1);
+  await db().blockedSender.deleteMany();
+});
+
+it("backs up once a day, encrypted, and restores what was lost", async () => {
+  await deliver("hola@test.com", mime([{ name: "b.exe", content: Buffer.from("MZ") }]));
+  await deliver("priv@test.com");
+  const { adminId } = await db().mailbox.findFirstOrThrow();
+  await db().account.create({ data: { adminId, platform: "X", mail: "m", passwordEnc: "sealed" } });
+  await db().auditLog.create({ data: { adminId, action: "login" } });
+  await db().auditLog.create({ data: { adminId, action: "account_reveal", meta: { via: "show" } } });
+  objects.set("backup/2026-12-01/000.bin", { body: Buffer.from("old"), uploaded: new Date() });
+  const at = (time: string) => worker.scheduled({ scheduledTime: Date.parse(time) }, workerEnv, {});
+
+  await at("2026-12-24T05:45:00Z");
+  expect(keys("backup/2026-12-24")).toHaveLength(0);
+  await at("2026-12-24T06:00:00Z");
+  expect(keys("backup/").sort()).toEqual([
+    "backup/2026-12-24/000.bin",
+    "backup/2026-12-24/001.bin",
+    "backup/2026-12-24/done.json",
+  ]);
+  const part = objects.get("backup/2026-12-24/001.bin")!;
+  expect(part.body.toString("latin1")).not.toContain("123");
+  const written = part.uploaded;
+  await at("2026-12-24T06:15:00Z");
+  expect(objects.get("backup/2026-12-24/001.bin")!.uploaded).toBe(written);
+
+  const { checkBackup, restoreBackup } = await import("@/lib/backup");
+  expect(await checkBackup("2026-12-24")).toMatchObject({ mailboxes: 3, accounts: 1, messages: 2 });
+  const before = await db().message.findMany({ orderBy: { id: "asc" }, include: { attachments: true } });
+  const logs = await db().auditLog.findMany({ orderBy: { id: "asc" } });
+
+  await db().message.deleteMany({ where: { toAddress: "priv@test.com" } });
+  expect(await restoreBackup("2026-12-24")).toMatchObject({ messages: 1, mailboxes: 0 });
+  await db().auditLog.deleteMany();
+  await db().account.deleteMany();
+  await db().mailbox.deleteMany();
+  await db().admin.deleteMany();
+  expect(await restoreBackup("2026-12-24")).toMatchObject({ mailboxes: 3, accounts: 1, messages: 2 });
+  expect(
+    await db().message.findMany({ orderBy: { id: "asc" }, include: { attachments: true } }),
+  ).toEqual(before);
+  expect(await db().auditLog.findMany({ orderBy: { id: "asc" } })).toEqual(logs);
+
+  const [a, b] = [objects.get("backup/2026-12-24/000.bin")!, part];
+  objects.set("backup/2026-12-24/001.bin", a);
+  await expect(checkBackup("2026-12-24")).rejects.toThrow();
+  objects.set("backup/2026-12-24/001.bin", b);
+  await db().account.deleteMany();
+});
+
+it("splits a large backup into parts", async () => {
+  const mailbox = await db().mailbox.findFirstOrThrow();
+  await db().message.createMany({
+    data: Array.from({ length: 2150 }, (_, i) => ({
+      inboundId: crypto.randomUUID(),
+      mailboxId: mailbox.id,
+      fromAddress: "a@b.com",
+      toAddress: "hola@test.com",
+      subject: `n${i}`,
+      sizeBytes: 1,
+      receivedAt: new Date(),
+    })),
+  });
+  await worker.scheduled({ scheduledTime: Date.parse("2026-12-25T07:00:00Z") }, workerEnv, {});
+  expect(keys("backup/2026-12-25")).toHaveLength(5);
+  const { checkBackup } = await import("@/lib/backup");
+  expect(await checkBackup("2026-12-25")).toMatchObject({ messages: 2150 });
 });
 
 it("tolerates NUL in the content", async () => {

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
 import type { MailboxDto, Page, Visibility } from "@/lib/dto";
+import { BlockedSenders } from "./blocked-senders";
+import { BulkCreate } from "./bulk-create";
 import { Pager, query, Status, useApi, useDebounced, usePanel } from "./panel";
 
 function randomAlias(): string {
@@ -23,6 +25,7 @@ export function Mailboxes() {
   const [visibility, setVisibility] = useState("");
   const [active, setActive] = useState("");
   const [page, setPage] = useState(1);
+  const [bulk, setBulk] = useState(false);
   const q = useDebounced(search);
   const { data, error, reload } = useApi<Page<MailboxDto>>(
     `/mailboxes${query({ q, visibility, active, page })}`,
@@ -53,7 +56,13 @@ export function Mailboxes() {
 
   return (
     <div className="grid grid-cols-1 gap-6">
-      <h1 className="text-3xl">Mail</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl">Mail</h1>
+        <button className="btn" type="button" onClick={() => setBulk(true)}>
+          Create several
+        </button>
+      </div>
+      {bulk && <BulkCreate onClose={() => setBulk(false)} onCreated={reload} />}
       <CreateForm onCreated={reload} />
 
       <section>
@@ -154,6 +163,7 @@ export function Mailboxes() {
           <Pager page={page} total={data.total} pageSize={data.pageSize} onChange={setPage} />
         )}
       </section>
+      <BlockedSenders />
     </div>
   );
 }

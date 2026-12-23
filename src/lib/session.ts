@@ -36,7 +36,7 @@ export async function findSession(token: string | null | undefined, touch = true
   if (!token) return null;
   const session = await db().session.findUnique({
     where: { tokenHash: hashToken(token) },
-    include: { admin: { select: { id: true, username: true } } },
+    include: { admin: { select: { id: true, username: true, owner: true } } },
   });
   if (!session) return null;
   const now = Date.now();

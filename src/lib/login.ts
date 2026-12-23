@@ -9,6 +9,7 @@ import { verifyPassword } from "./password";
 import { allow, reset, used } from "./ratelimit";
 import { createSession } from "./session";
 import { verifyTurnstile } from "./turnstile";
+import { redeemCode } from "./two-step";
 
 const MAX_ATTEMPTS = 5;
 const LOCK_MINUTES = [15, 60, 360];
@@ -21,6 +22,7 @@ export const loginSchema = z.object({
   username: z.string().trim().toLowerCase().min(1).max(64),
   password: z.string().min(1).max(256),
   token: z.string().max(4096).optional(),
+  code: z.string().max(20).optional(),
 });
 
 interface Visitor {
@@ -29,7 +31,7 @@ interface Visitor {
   device: string | null;
 }
 
-type Result = { session: string; device: string } | "wrong" | "challenge";
+type Result = { session: string; device: string } | "wrong" | "challenge" | "code";
 
 export async function login(
   input: z.infer<typeof loginSchema>,
@@ -49,8 +51,9 @@ export async function login(
     admin &&
     (deviceId
       ? await checkKnownDevice(admin, deviceId, input.password)
-      : await checkStranger(admin, input.password, ip));
+      : await checkStranger(admin, input, ip));
 
+  if (accepted === "code") return "code";
   if (!accepted) {
     if (!admin) await verifyPassword(undefined, input.password);
     await allow(failures, FREE_FAILURES, WINDOW_SECONDS);
@@ -78,7 +81,11 @@ async function checkKnownDevice(admin: Admin, deviceId: string, password: string
   return true;
 }
 
-async function checkStranger(admin: Admin, password: string, ip: string) {
+async function checkStranger(
+  admin: Admin,
+  { password, code }: { password: string; code?: string },
+  ip: string,
+): Promise<boolean | "code"> {
   const now = Date.now();
   // Counted in the same query that checks the lock, so parallel requests cannot dodge the limit.
   const [attempt] = await db().admin.updateManyAndReturn({
@@ -92,7 +99,10 @@ async function checkStranger(admin: Admin, password: string, ip: string) {
   const allowed = attempt !== undefined && attempt.failedAttempts <= MAX_ATTEMPTS;
   const matches = await verifyPassword(allowed ? admin.passwordHash : undefined, password);
 
-  if (allowed && matches) {
+  const isLast = attempt?.failedAttempts === MAX_ATTEMPTS;
+  const needsCode = admin.totpEnabledAt !== null;
+  if (allowed && matches && needsCode && !code && !isLast) return "code";
+  if (allowed && matches && (!needsCode || (code && (await redeemCode(admin, code))))) {
     await db().admin.update({
       where: { id: admin.id },
       data: { failedAttempts: 0, lockedUntil: null, lockCount: 0 },
@@ -100,7 +110,7 @@ async function checkStranger(admin: Admin, password: string, ip: string) {
     return true;
   }
 
-  if (attempt?.failedAttempts === MAX_ATTEMPTS) {
+  if (attempt && isLast) {
     const recent = attempt.lockedUntil && now - attempt.lockedUntil.getTime() < FORGET_LOCKS_MS;
     const lockCount = recent ? attempt.lockCount : 0;
     const minutes = LOCK_MINUTES[Math.min(lockCount, LOCK_MINUTES.length - 1)]!;

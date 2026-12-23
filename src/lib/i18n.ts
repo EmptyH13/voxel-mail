@@ -1,0 +1,151 @@
+export type Locale = "en" | "es";
+
+export function pickLocale(acceptLanguage: string | null): Locale {
+  const ranked = (acceptLanguage ?? "")
+    .split(",")
+    .map((entry) => {
+      const [tag = "", ...parameters] = entry.trim().toLowerCase().split(";");
+      const quality = parameters.find((parameter) => parameter.trim().startsWith("q="));
+      return { language: tag.split("-")[0], q: quality ? Number(quality.trim().slice(2)) : 1 };
+    })
+    .filter(({ language, q }) => (language === "en" || language === "es") && q > 0)
+    .sort((a, b) => b.q - a.q);
+  return (ranked[0]?.language as Locale | undefined) ?? "en";
+}
+
+const en = {
+  title: "Open your inbox",
+  description: "Read the mail sent to an address on this domain. No password needed.",
+  noPassword: "No password needed. Just the address.",
+  typeEmail: "Type your email",
+  namePlaceholder: "name",
+  opening: "Opening…",
+  openInbox: "Open inbox",
+  wait: (seconds: number) => `Wait ${seconds}s`,
+  waitHelp: "You can open another inbox when the countdown ends.",
+  publicWarning: "Anyone who knows this address can read its inbox.",
+  onlyDomain: (domain: string) => `Only @${domain} addresses can be opened here.`,
+  invalidName: "Type the part before the @: letters, numbers, dots or dashes.",
+  checkInboxes: "Quick check before opening more inboxes:",
+  checkFailed: "The check could not load. Turn off your blocker for this page and reload it.",
+  inboxOf: (address: string) => `Inbox of ${address}`,
+  messageCount: (count: number) => (count === 1 ? "1 message" : `${count} messages`),
+  attachmentCount: (count: number) => (count === 1 ? "1 attachment" : `${count} attachments`),
+  backToInbox: "Back to inbox",
+  close: "Close",
+  reload: "Reload",
+  copyLink: "Copy link",
+  linkCopied: "Link copied. Anyone who has it can open this inbox.",
+  copyFailed: "Could not copy. Copy the address of this page instead.",
+  soundOn: "Sound on",
+  soundOff: "Sound off",
+  noMessages: "No messages here",
+  keepOpen: "Keep this open. New mail shows up here on its own.",
+  loading: "Loading…",
+  needsCheck: "Go back and complete the check to keep reading.",
+  codeFound: "Code in this email",
+  copyCode: "Copy code",
+  codeCopied: "Copied",
+  showPlain: "Show plain text",
+  showFormatted: "Show formatted",
+  loadImages: "Load images",
+  imagesBlocked: "Remote images are blocked: they can tell the sender that you opened the email.",
+  truncated: "This email was very long and was saved cut short.",
+  emailContent: "Email content",
+  noText: "This email has no text.",
+  attachments: "Attachments",
+  download: "Download",
+  skipped: {
+    BLOCKED_TYPE: "Skipped: file type not allowed",
+    TOO_LARGE: "Skipped: the email is over 10 MB",
+    TOO_MANY: "Skipped: too many attachments",
+    STORAGE_FULL: "Skipped: storage is full",
+  },
+  leaving: "You are leaving this site",
+  linkGoesTo: "The link in this email goes to:",
+  leaveAdvice: "Open it only if you expected this email and recognize the address.",
+  openLink: "Open link",
+  closeTab: "Close tab",
+  invalidLink: "Invalid link",
+  invalidLinkHelp: "This link is incomplete or is not a web page.",
+  nothingHere: "Nothing here",
+  pageMissing: "This page does not exist.",
+  justNow: "just now",
+  // Texts that come from the server or are stored with a message.
+  server: {} as Record<string, string>,
+};
+
+const es: typeof en = {
+  title: "Abre tu bandeja",
+  description: "Lee el correo que llega a una dirección de este dominio. Sin contraseña.",
+  noPassword: "Sin contraseña. Solo la dirección.",
+  typeEmail: "Escribe tu correo",
+  namePlaceholder: "nombre",
+  opening: "Abriendo…",
+  openInbox: "Abrir bandeja",
+  wait: (seconds) => `Espera ${seconds}s`,
+  waitHelp: "Podrás abrir otra bandeja cuando termine la cuenta atrás.",
+  publicWarning: "Cualquiera que conozca esta dirección puede leer su bandeja.",
+  onlyDomain: (domain) => `Aquí solo se abren direcciones @${domain}.`,
+  invalidName: "Escribe lo que va antes de la @: letras, números, puntos o guiones.",
+  checkInboxes: "Una comprobación rápida antes de abrir más bandejas:",
+  checkFailed: "La comprobación no cargó. Desactiva tu bloqueador en esta página y recárgala.",
+  inboxOf: (address) => `Bandeja de ${address}`,
+  messageCount: (count) => (count === 1 ? "1 mensaje" : `${count} mensajes`),
+  attachmentCount: (count) => (count === 1 ? "1 adjunto" : `${count} adjuntos`),
+  backToInbox: "Volver a la bandeja",
+  close: "Cerrar",
+  reload: "Actualizar",
+  copyLink: "Copiar enlace",
+  linkCopied: "Enlace copiado. Quien lo tenga puede abrir esta bandeja.",
+  copyFailed: "No se pudo copiar. Copia la dirección de esta página.",
+  soundOn: "Sonido activado",
+  soundOff: "Sonido apagado",
+  noMessages: "No hay mensajes",
+  keepOpen: "Deja esto abierto. El correo nuevo aparece solo.",
+  loading: "Cargando…",
+  needsCheck: "Vuelve atrás y completa la comprobación para seguir leyendo.",
+  codeFound: "Código de este correo",
+  copyCode: "Copiar código",
+  codeCopied: "Copiado",
+  showPlain: "Ver solo texto",
+  showFormatted: "Ver con formato",
+  loadImages: "Cargar imágenes",
+  imagesBlocked:
+    "Las imágenes remotas están bloqueadas: pueden avisar al remitente de que abriste el correo.",
+  truncated: "Este correo era muy largo y se guardó recortado.",
+  emailContent: "Contenido del correo",
+  noText: "Este correo no tiene texto.",
+  attachments: "Adjuntos",
+  download: "Descargar",
+  skipped: {
+    BLOCKED_TYPE: "Omitido: tipo de archivo no permitido",
+    TOO_LARGE: "Omitido: el correo supera los 10 MB",
+    TOO_MANY: "Omitido: demasiados adjuntos",
+    STORAGE_FULL: "Omitido: no queda espacio",
+  },
+  leaving: "Vas a salir de este sitio",
+  linkGoesTo: "El enlace de este correo lleva a:",
+  leaveAdvice: "Ábrelo solo si esperabas este correo y reconoces la dirección.",
+  openLink: "Abrir enlace",
+  closeTab: "Cerrar pestaña",
+  invalidLink: "Enlace no válido",
+  invalidLinkHelp: "Este enlace está incompleto o no es una página web.",
+  nothingHere: "Aquí no hay nada",
+  pageMissing: "Esta página no existe.",
+  justNow: "ahora mismo",
+  server: {
+    "Too many requests. Wait a minute.": "Demasiadas peticiones. Espera un minuto.",
+    "Wait a few seconds before opening another inbox.":
+      "Espera unos segundos antes de abrir otra bandeja.",
+    "Not found.": "No encontrado.",
+    "Something went wrong on the server. Try again.": "Algo falló en el servidor. Inténtalo de nuevo.",
+    "Something went wrong. Try again.": "Algo falló. Inténtalo de nuevo.",
+    "Can't reach the server. Check your connection.":
+      "No se puede conectar con el servidor. Revisa tu conexión.",
+    "(no subject)": "(sin asunto)",
+    "The content of this email could not be read.": "No se pudo leer el contenido de este correo.",
+  },
+};
+
+export const dictionaries = { en, es };

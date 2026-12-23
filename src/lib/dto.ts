@@ -76,4 +76,21 @@ export interface StatsDto {
   accounts: number;
   storageBytes: number;
   storageLimitBytes: number;
+  failedSignIns: { count: number; ip: string | null; createdAt: string } | null;
+  lastBackup: string | null;
+}
+
+export interface AdminDto {
+  id: string;
+  username: string;
+  owner: boolean;
+  twoStep: boolean;
+  createdAt: string;
+  mailboxes: number;
+}
+
+export interface BlockedSenderDto {
+  id: string;
+  pattern: string;
+  createdAt: string;
 }

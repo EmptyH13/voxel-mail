@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useCooldown } from "@/lib/use-cooldown";
+import { useLocale } from "./locale";
 
 const MIN_FEEDBACK_MS = 500;
 
@@ -11,6 +12,7 @@ export function ReloadButton(props: {
   waitSeconds?: number;
 }) {
   const { onReload, disabled, waitSeconds = 0 } = props;
+  const { t } = useLocale();
   const { left, start } = useCooldown(waitSeconds);
   const [busy, setBusy] = useState(false);
 
@@ -30,7 +32,8 @@ export function ReloadButton(props: {
       >
         <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 1.5v3.2h-3.2" />
       </svg>
-      Reload{left > 0 && <span className="tabular-nums"> {left}s</span>}
+      {t.reload}
+      {left > 0 && <span className="tabular-nums"> {left}s</span>}
     </button>
   );
 }

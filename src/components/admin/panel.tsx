@@ -24,6 +24,7 @@ interface Confirmation {
 interface Panel {
   base: string;
   domain: string;
+  owner: boolean;
   confirm: (options: Confirmation) => Promise<boolean>;
   notify: (message: string, error?: boolean) => void;
   api: <T = unknown>(path: string, options?: ApiOptions) => Promise<T>;
@@ -48,9 +49,10 @@ export function PanelProvider(props: {
   base: string;
   domain: string;
   username: string;
+  owner: boolean;
   children: ReactNode;
 }) {
-  const { base, domain } = props;
+  const { base, domain, owner } = props;
   const [question, setQuestion] = useState<
     (Confirmation & { resolve: (value: boolean) => void }) | null
   >(null);
@@ -101,8 +103,8 @@ export function PanelProvider(props: {
   }, [notice]);
 
   const value = useMemo(
-    () => ({ base, domain, confirm, notify, api }),
-    [base, domain, confirm, notify, api],
+    () => ({ base, domain, owner, confirm, notify, api }),
+    [base, domain, owner, confirm, notify, api],
   );
   const answer = (result: boolean) => {
     question?.resolve(result);
@@ -151,6 +153,7 @@ function Header({ username }: { username: string }) {
     { href: base, label: "Overview" },
     { href: `${base}/mail`, label: "Mail" },
     { href: `${base}/accounts`, label: "Accounts" },
+    { href: `${base}/settings`, label: "Settings" },
   ];
   const isCurrent = (href: string) =>
     href === base ? pathname === base : pathname.startsWith(href);

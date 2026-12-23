@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { AuditDto, Page, StatsDto } from "@/lib/dto";
+import { RelativeTime } from "@/components/relative-time";
 import { formatBytes, formatDate } from "@/lib/format";
 import { Pager, query, Status, useApi } from "./panel";
 
@@ -16,6 +17,9 @@ const META_LABELS: Record<string, string> = {
   via: "via",
   device: "device",
   minutes: "minutes",
+  username: "username",
+  addresses: "addresses",
+  sender: "sender",
 };
 const META_VALUES: Record<string, string> = {
   PUBLIC: "public",
@@ -30,6 +34,7 @@ const META_VALUES: Record<string, string> = {
 };
 
 export function Dashboard() {
+  const [dismissed, setDismissed] = useState(false);
   const [since] = useState(startOfToday);
   const { data, error } = useApi<StatsDto>(`/stats${query({ since })}`, 60_000);
 
@@ -37,6 +42,9 @@ export function Dashboard() {
     <div className="grid grid-cols-1 gap-8">
       <section>
         <h1 className="mb-4 text-3xl">Overview</h1>
+        {data?.failedSignIns && !dismissed && (
+          <FailedSignIns {...data.failedSignIns} onClose={() => setDismissed(true)} />
+        )}
         {data ? (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Stat label="Messages today" value={data.today} />
@@ -48,12 +56,40 @@ export function Dashboard() {
             />
             <Stat label="Accounts" value={data.accounts} />
             <Storage used={data.storageBytes} limit={data.storageLimitBytes} />
+            {data.lastBackup && (
+              <p className="text-sm text-muted sm:col-span-2 lg:col-span-4">
+                Last encrypted backup: <RelativeTime date={data.lastBackup} />
+              </p>
+            )}
           </div>
         ) : (
           <Status error={error} />
         )}
       </section>
       <AuditLog />
+    </div>
+  );
+}
+
+function FailedSignIns(props: {
+  count: number;
+  ip: string | null;
+  createdAt: string;
+  onClose: () => void;
+}) {
+  const { count, ip, createdAt } = props;
+  return (
+    <div role="status" className="slab mb-4 flex flex-wrap items-center gap-3 p-4">
+      <p className="min-w-0 flex-1 basis-64 text-gold">
+        {count === 1 ? "1 failed sign-in" : `${count} failed sign-ins`} since your previous visit.{" "}
+        <span className="text-muted">
+          Last one: {formatDate(createdAt)}
+          {ip && `, from ${ip}`}. If it was not you, change your password.
+        </span>
+      </p>
+      <button className="btn" type="button" onClick={props.onClose}>
+        Got it
+      </button>
     </div>
   );
 }

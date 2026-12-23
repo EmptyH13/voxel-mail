@@ -11,7 +11,12 @@ export default async function PanelLayout({ children }: { children: ReactNode })
   const session = await findSession((await cookies()).get(SESSION_COOKIE)?.value);
   if (!session) redirect(`/${ADMIN_PATH}/login`);
   return (
-    <PanelProvider base={`/${ADMIN_PATH}`} domain={MAIL_DOMAIN} username={session.admin.username}>
+    <PanelProvider
+      base={`/${ADMIN_PATH}`}
+      domain={MAIL_DOMAIN}
+      username={session.admin.username}
+      owner={session.admin.owner}
+    >
       {children}
     </PanelProvider>
   );

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { ADMIN_INTERNAL_SEGMENT, ADMIN_PATH_PATTERN, SESSION_COOKIE } from "@/lib/admin-config";
 import { contentSecurityPolicy } from "@/lib/csp";
+import { pickLocale } from "@/lib/i18n";
 
 const isWithin = (path: string, base: string) => path === base || path.startsWith(`${base}/`);
 
@@ -33,6 +34,7 @@ function route(request: NextRequest, headers: Headers) {
     return NextResponse.next(init);
   }
 
+  headers.set("x-locale", "en");
   if (!hasCookie && pathname !== `${base}/login`) {
     return harden(NextResponse.redirect(new URL(`${base}/login`, request.url)));
   }
@@ -47,6 +49,7 @@ export function proxy(request: NextRequest) {
   const headers = new Headers(request.headers);
   // Next reads the nonce from this request header and adds it to its own scripts.
   headers.set("content-security-policy", policy);
+  headers.set("x-locale", pickLocale(request.headers.get("accept-language")));
   const response = route(request, headers);
   response.headers.set("content-security-policy", policy);
   return response;

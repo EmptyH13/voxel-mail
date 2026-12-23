@@ -16,6 +16,7 @@
     "db:migrate": "prisma migrate deploy",
     "mailbox": "tsx --conditions=react-server --env-file=.env scripts/mailbox.ts",
     "postinstall": "prisma generate",
+    "backup": "tsx --conditions=react-server --env-file=.env scripts/backup.ts",
     "seed:admin": "tsx --conditions=react-server --env-file=.env scripts/admin.ts",
     "local:db": "tsx scripts/local-db.ts"
   },
@@ -30,6 +31,7 @@
     "next": "^16.5.3",
     "pg": "^8.23.1",
     "postal-mime": "^4.3.0",
+    "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "server-only": "^0.0.1",
@@ -42,6 +44,7 @@
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.4",
     "@types/three": "^0.188.0",
     "embedded-postgres": "^19.0.0-beta.20",

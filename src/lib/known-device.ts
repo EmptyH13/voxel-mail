@@ -6,13 +6,15 @@ import { env } from "./env";
 interface Owner {
   id: string;
   passwordHash: string;
+  totpEnabledAt: Date | null;
 }
 
-// The password hash is part of the signature, so changing the password forgets every device.
+// Changing the password or turning on two-step sign-in changes the signature and forgets every device.
 function sign(owner: Owner, deviceId: string, expires: string) {
   const key = hkdfSync("sha256", Buffer.from(env().ENCRYPTION_KEY, "hex"), "", "known-device", 32);
+  const twoStep = owner.totpEnabledAt ? [String(owner.totpEnabledAt.getTime())] : [];
   return createHmac("sha256", Buffer.from(key))
-    .update([owner.id, owner.passwordHash, deviceId, expires].join("\n"))
+    .update([owner.id, owner.passwordHash, deviceId, expires, ...twoStep].join("\n"))
     .digest("base64url");
 }
 

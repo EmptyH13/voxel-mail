@@ -9,7 +9,11 @@ const IDLE_MS = 10 * 60_000;
 const ACTIVITY = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart"] as const;
 
 // Fast while someone is likely waiting for mail, slower later, and stopped while nobody is there.
-export function usePolling(refresh: () => unknown, fastMs: number | null) {
+export function usePolling(
+  refresh: () => unknown,
+  fastMs: number | null,
+  whileHidden = false,
+) {
   const latest = useRef(refresh);
   useEffect(() => {
     latest.current = refresh;
@@ -27,8 +31,9 @@ export function usePolling(refresh: () => unknown, fastMs: number | null) {
     };
     const timer = setInterval(() => {
       const now = Date.now();
-      if (document.visibilityState !== "visible" || now - lastActive > IDLE_MS) return;
-      const wait = now - fastSince < FAST_PERIOD_MS ? fastMs : Math.max(fastMs, SLOW_MS);
+      const hidden = document.visibilityState !== "visible";
+      if ((hidden && !whileHidden) || now - lastActive > IDLE_MS) return;
+      const wait = !hidden && now - fastSince < FAST_PERIOD_MS ? fastMs : Math.max(fastMs, SLOW_MS);
       if (now - lastRun >= wait - 500) run();
     }, TICK_MS);
     const wake = () => {
@@ -53,5 +58,5 @@ export function usePolling(refresh: () => unknown, fastMs: number | null) {
       ACTIVITY.forEach((name) => window.removeEventListener(name, wake));
       document.removeEventListener("visibilitychange", show);
     };
-  }, [fastMs]);
+  }, [fastMs, whileHidden]);
 }

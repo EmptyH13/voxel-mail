@@ -57,6 +57,23 @@ export function Inbox({ mailboxId }: { mailboxId: string }) {
     reload();
   }
 
+  async function block(sender: string) {
+    const accepted = await confirm({
+      title: `Block ${sender}`,
+      body: "New mail from this sender will be thrown away in all your addresses. You can undo it in Mail.",
+      action: "Block sender",
+    });
+    if (!accepted) return;
+    try {
+      await api("/senders", { method: "POST", body: { sender } });
+      notify("Sender blocked.");
+    } catch (reason) {
+      notify((reason as Error).message, true);
+    }
+  }
+
+  const openSender = items.find(({ id }) => id === openId)?.fromAddress;
+
   if (mailbox.error && !mailbox.data) return <Status error={mailbox.error} />;
 
   return (
@@ -186,6 +203,11 @@ export function Inbox({ mailboxId }: { mailboxId: string }) {
               <button className="btn" type="button" onClick={() => setOpenId(null)}>
                 Close
               </button>
+              {openSender?.includes("@") && (
+                <button className="btn sm:ml-auto" type="button" onClick={() => block(openSender)}>
+                  Block sender
+                </button>
+              )}
               <button
                 className="btn text-redstone"
                 type="button"

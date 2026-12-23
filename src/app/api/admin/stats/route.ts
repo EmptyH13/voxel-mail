@@ -4,7 +4,29 @@ import { db } from "@/lib/db";
 
 const R2_FREE_BYTES = 10_000_000_000;
 
-export const GET = adminRoute(z.object({ since: z.iso.datetime() }), async ({ input, adminId }) => {
+export const GET = adminRoute(z.object({ since: z.iso.datetime() }), async ({ input, adminId, owner }) => {
+  const [, previous] = await db().auditLog.findMany({
+    where: { adminId, action: "login" },
+    orderBy: { createdAt: "desc" },
+    take: 2,
+    select: { createdAt: true },
+  });
+  const failed = previous && {
+    createdAt: { gt: previous.createdAt },
+    action: "login_failed",
+    OR: [{ adminId }, { adminId: null }],
+  };
+  const [failures, lastFailure, backup] = await Promise.all([
+    failed ? db().auditLog.count({ where: failed }) : 0,
+    failed
+      ? db().auditLog.findFirst({
+          where: failed,
+          orderBy: { createdAt: "desc" },
+          select: { ip: true, createdAt: true },
+        })
+      : null,
+    owner ? db().backup.findFirst({ orderBy: { day: "desc" } }) : null,
+  ]);
   const [activeMailboxes, mailboxes, today, messages, accounts, storage] = await Promise.all([
     db().mailbox.count({ where: { adminId, active: true } }),
     db().mailbox.count({ where: { adminId } }),
@@ -24,5 +46,7 @@ export const GET = adminRoute(z.object({ since: z.iso.datetime() }), async ({ in
     accounts,
     storageBytes: storage._sum.sizeBytes ?? 0,
     storageLimitBytes: R2_FREE_BYTES,
+    failedSignIns: lastFailure && { count: failures, ...lastFailure },
+    lastBackup: backup?.finishedAt ?? null,
   };
 });

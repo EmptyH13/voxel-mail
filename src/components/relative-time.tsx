@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { formatDate, timeAgo } from "@/lib/format";
+import { useLocale } from "./locale";
 
 let now = Date.now();
 const listeners = new Set<() => void>();
@@ -23,10 +24,11 @@ function subscribe(listener: () => void) {
 }
 
 export function RelativeTime({ date }: { date: string }) {
+  const { locale } = useLocale();
   const current = useSyncExternalStore(subscribe, () => now, () => now);
   return (
-    <time dateTime={date} title={formatDate(date)}>
-      {timeAgo(date, Math.max(current, 0))}
+    <time dateTime={date} title={formatDate(date, locale)}>
+      {timeAgo(date, Math.max(current, 0), locale)}
     </time>
   );
 }

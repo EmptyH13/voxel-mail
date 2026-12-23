@@ -17,7 +17,7 @@ export function POST(request: Request) {
       userAgent: request.headers.get("user-agent"),
       device: readCookie(request.headers, DEVICE_COOKIE),
     });
-    if (result === "challenge") throw new HttpError(403, "challenge");
+    if (result === "challenge" || result === "code") throw new HttpError(403, result);
     if (result === "wrong") {
       throw new HttpError(401, "Wrong details, or the account is temporarily locked.");
     }

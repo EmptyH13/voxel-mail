@@ -4,6 +4,7 @@ import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { parseAddress } from "./address";
 import { planAttachments, type PlannedAttachment } from "./attachments";
+import { isBlocked } from "./blocked-senders";
 import { db } from "./db";
 import { env } from "./env";
 import { deleteObject, getObject, putObject } from "./r2";
@@ -21,14 +22,14 @@ export const inboundSchema = z.object({
   receivedAt: z.iso.datetime(),
 });
 
-export type InboundResult = "stored" | "duplicate" | "discarded" | "missing";
+export type InboundResult = "stored" | "duplicate" | "discarded" | "blocked" | "missing";
 
 export async function findReceivingMailbox(address: string) {
   const parsed = parseAddress(address);
   if (!parsed || parsed.domain !== env().MAIL_DOMAIN) return null;
   return db().mailbox.findFirst({
     where: { ...parsed, active: true },
-    select: { id: true },
+    select: { id: true, adminId: true },
   });
 }
 
@@ -99,6 +100,10 @@ export async function processInbound(input: z.infer<typeof inboundSchema>): Prom
   if (!raw) return "missing";
 
   const email = await parseRaw(raw);
+  if (await isBlocked(mailbox.adminId, [email?.from?.address, input.from])) {
+    await deleteObject(rawKey);
+    return "blocked";
+  }
   const planned = planAttachments(
     (email?.attachments ?? []).map((attachment) => ({
       filename: attachment.filename,

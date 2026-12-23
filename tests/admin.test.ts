@@ -124,7 +124,7 @@ it("no admin endpoint answers without a session", async () => {
       checked += 1;
     }
   }
-  expect(checked).toBe(18);
+  expect(checked).toBe(27);
 });
 
 it("every write requires the same origin", async () => {
@@ -303,6 +303,120 @@ it("each admin only sees and changes their own things", async () => {
   cookie = owner;
   expect((await call("GET", "mailboxes")).data.items[0]).toMatchObject({ messages: 1, active: true });
   expect((await call("GET", "accounts")).data.total).toBe(1);
+});
+
+it("asks new devices for the phone code, once per code", async () => {
+  const { totpAt } = await import("@/lib/totp");
+  const act = (body: unknown) => call("POST", "two-step", { body });
+  expect((await act({ action: "start", current: "mala" })).status).toBe(400);
+  const { data: setup } = await act({ action: "start", current: PASSWORD });
+  expect(setup.qr).toMatch(/^data:image\/png/);
+  expect((await signIn()).status).toBe(200);
+  expect((await act({ action: "enable", code: "000000" })).status).toBe(400);
+
+  const step = Math.floor(Date.now() / 30_000);
+  const enabled = await act({ action: "enable", code: totpAt(setup.secret, step - 1) });
+  expect(enabled.status).toBe(200);
+  expect(JSON.stringify(await db().admin.findFirstOrThrow())).not.toContain(setup.secret);
+  const known = { cookie: enabled.response.headers.get("set-cookie")!.split(";")[0]! };
+
+  const withCode = (code?: string, password = PASSWORD) =>
+    call("POST", "login", { anonymous: true, body: { username: "root", password, code } });
+  const asked = await withCode();
+  expect([asked.status, asked.data.error]).toEqual([403, "code"]);
+  expect((await withCode(undefined, "mala")).data.error).not.toBe("code");
+  expect((await signIn(PASSWORD, known)).status).toBe(200);
+  expect((await withCode(totpAt(setup.secret, step - 1))).status).toBe(401);
+  const fresh = totpAt(setup.secret, step + 1);
+  const both = await Promise.all([withCode(fresh), withCode(fresh)]);
+  expect(both.map(({ status }) => status).sort()).toEqual([200, 401]);
+
+  expect((await act({ action: "disable", current: PASSWORD })).status).toBe(200);
+  expect((await signIn()).status).toBe(200);
+});
+
+it("missing codes count towards the lock", async () => {
+  const { totpAt } = await import("@/lib/totp");
+  const { data } = await call("POST", "two-step", { body: { action: "start", current: PASSWORD } });
+  const step = Math.floor(Date.now() / 30_000);
+  await call("POST", "two-step", { body: { action: "enable", code: totpAt(data.secret, step) } });
+  const statuses = [];
+  for (let i = 0; i < 6; i++) statuses.push((await signIn()).status);
+  expect(statuses).toEqual([403, 403, 403, 403, 401, 401]);
+  expect((await db().admin.findFirstOrThrow()).lockedUntil).not.toBeNull();
+});
+
+it("only the owner manages admins", async () => {
+  const add = (username: string, current = PASSWORD) =>
+    call("POST", "admins", { body: { username, password: "clave-para-otro", current } });
+  expect((await add("ana", "mala")).status).toBe(400);
+  expect((await add("ana")).status).toBe(200);
+  expect((await add("ana")).status).toBe(409);
+  expect((await add("root")).status).toBe(409);
+  const list = await call("GET", "admins");
+  expect(list.data.items.map((a: { username: string; owner: boolean }) => [a.username, a.owner])).toEqual(
+    [["root", true], ["ana", false]],
+  );
+  expect(list.text).not.toMatch(/passwordHash|argon2|totpSecret/);
+
+  const ana = list.data.items[1].id;
+  const { createSession } = await import("@/lib/session");
+  const owner = cookie;
+  cookie = `session=${await createSession(ana, "test", null)}`;
+  await call("POST", "mailboxes", { body: { alias: "de-ana", visibility: "PRIVATE" } });
+  expect((await call("GET", "admins")).status).toBe(404);
+  expect((await add("bea", "clave-para-otro")).status).toBe(404);
+  const remove = (id: string, current: string) =>
+    call("DELETE", "admins/[id]", { id, body: { current } });
+  expect((await remove(adminId, "clave-para-otro")).status).toBe(404);
+
+  cookie = owner;
+  await seedMessage("mine");
+  expect((await remove(adminId, PASSWORD)).status).toBe(400);
+  expect((await remove(ana, PASSWORD)).status).toBe(200);
+  expect(await db().admin.count()).toBe(1);
+  expect((await db().mailbox.findMany()).map((m) => m.localPart)).toEqual(["mine"]);
+});
+
+it("creates many addresses and reports what it skipped", async () => {
+  await seedMessage("uno");
+  const { data } = await call("POST", "mailboxes/bulk", {
+    body: { aliases: ["uno", "Dos", "dos", "tres@test.com", "x@otro.com", "a b"], visibility: "PRIVATE" },
+  });
+  expect(data.created.sort()).toEqual(["dos@test.com", "tres@test.com"]);
+  expect(data.existing).toEqual(["uno"]);
+  expect(data.invalid).toEqual(["x@otro.com", "a b"]);
+  expect((await call("GET", "mailboxes?visibility=PRIVATE")).data.total).toBe(2);
+  const many = Array.from({ length: 201 }, (_, i) => `n${i}`);
+  expect(
+    (await call("POST", "mailboxes/bulk", { body: { aliases: many, visibility: "PUBLIC" } })).status,
+  ).toBe(400);
+});
+
+it("manages blocked senders", async () => {
+  const block = (sender: string) => call("POST", "senders", { body: { sender } });
+  expect((await block("Spam@Bad.com")).data.pattern).toBe("spam@bad.com");
+  expect((await block("bad.com")).data.pattern).toBe("@bad.com");
+  expect((await block("bad.com")).status).toBe(200);
+  for (const wrong of ["com", "a b@c.com", "@", ""]) expect((await block(wrong)).status).toBe(400);
+  const { data } = await call("GET", "senders");
+  expect(data.items).toHaveLength(2);
+  expect((await call("DELETE", "senders/[id]", { id: data.items[0].id })).status).toBe(200);
+  expect((await call("GET", "senders")).data.items).toHaveLength(1);
+});
+
+it("tells about failed sign-ins since the previous visit", async () => {
+  const stats = async () =>
+    (await call("GET", `stats?since=${new Date(0).toISOString()}`)).data.failedSignIns;
+  await signIn("mala");
+  await signIn();
+  expect(await stats()).toBeNull();
+  await signIn("mala");
+  await call("POST", "login", { anonymous: true, body: { username: "nadie", password: "x" } });
+  await signIn();
+  expect(await stats()).toMatchObject({ count: 2, ip: expect.stringMatching(/^10\./) });
+  await signIn();
+  expect(await stats()).toBeNull();
 });
 
 it("limits attempts per IP", async () => {

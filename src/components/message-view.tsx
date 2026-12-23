@@ -1,16 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { AttachmentDto, MessageDto } from "@/lib/dto";
+import type { MessageDto } from "@/lib/dto";
+import { findCode, visibleText } from "@/lib/find-code";
 import { formatBytes, formatDate } from "@/lib/format";
 import { buildMailDocument } from "@/lib/mail-html";
-
-const OMITTED: Record<Exclude<AttachmentDto["status"], "STORED">, string> = {
-  BLOCKED_TYPE: "Skipped: file type not allowed",
-  TOO_LARGE: "Skipped: the email is over 10 MB",
-  TOO_MANY: "Skipped: too many attachments",
-  STORAGE_FULL: "Skipped: storage is full",
-};
+import { CodeBanner } from "./code-banner";
+import { useLocale } from "./locale";
 
 export function MessageView({
   message,
@@ -19,23 +15,30 @@ export function MessageView({
   message: MessageDto;
   attachmentHref: (id: string) => string;
 }) {
+  const { t, translate, locale } = useLocale();
   const [mode, setMode] = useState<"html" | "text">(message.html ? "html" : "text");
   const [loadImages, setLoadImages] = useState(false);
   const mail = useMemo(
     () => (message.html ? buildMailDocument(message.html, location.origin, loadImages) : null),
     [message.html, loadImages],
   );
+  const code = useMemo(
+    () =>
+      findCode(`${message.subject} \n ${message.html ? visibleText(message.html) : (message.text ?? "")}`),
+    [message.subject, message.html, message.text],
+  );
 
   return (
     <article className="flex min-w-0 flex-col gap-4">
       <header>
-        <h2 className="text-2xl break-words">{message.subject}</h2>
+        <h2 className="text-2xl break-words">{translate(message.subject)}</h2>
         <p className="mt-2 break-all">
           {message.fromName && <strong>{message.fromName} </strong>}
           <span className="text-muted">{message.fromAddress}</span>
         </p>
-        <p className="text-sm text-muted">{formatDate(message.receivedAt)}</p>
+        <p className="text-sm text-muted">{formatDate(message.receivedAt, locale)}</p>
       </header>
+      {code && <CodeBanner code={code} />}
 
       <div className="flex flex-wrap gap-2">
         {message.html && message.text && (
@@ -44,28 +47,26 @@ export function MessageView({
             type="button"
             onClick={() => setMode(mode === "html" ? "text" : "html")}
           >
-            {mode === "html" ? "Show plain text" : "Show formatted"}
+            {mode === "html" ? t.showPlain : t.showFormatted}
           </button>
         )}
         {mode === "html" && mail?.remoteImages && !loadImages && (
           <button className="btn" type="button" onClick={() => setLoadImages(true)}>
-            Load images
+            {t.loadImages}
           </button>
         )}
       </div>
       {mode === "html" && mail?.remoteImages && !loadImages && (
-        <p className="text-sm text-muted">
-          Remote images are blocked: they can tell the sender that you opened the email.
-        </p>
+        <p className="text-sm text-muted">{t.imagesBlocked}</p>
       )}
       {message.truncated && (
-        <p className="text-sm text-gold">This email was very long and was saved cut short.</p>
+        <p className="text-sm text-gold">{t.truncated}</p>
       )}
 
       {mode === "html" && mail ? (
         <iframe
           key={String(loadImages)}
-          title="Email content"
+          title={t.emailContent}
           sandbox="allow-popups allow-popups-to-escape-sandbox"
           referrerPolicy="no-referrer"
           srcDoc={mail.document}
@@ -73,13 +74,13 @@ export function MessageView({
         />
       ) : (
         <pre className="max-h-[60dvh] overflow-auto border-2 border-edge bg-night p-4 font-sans break-words whitespace-pre-wrap">
-          {message.text || "This email has no text."}
+          {message.text ? translate(message.text) : t.noText}
         </pre>
       )}
 
       {message.attachments.length > 0 && (
         <section>
-          <h3 className="text-lg">Attachments</h3>
+          <h3 className="text-lg">{t.attachments}</h3>
           <ul className="mt-2 grid gap-2">
             {message.attachments.map((file) => (
               <li
@@ -88,14 +89,14 @@ export function MessageView({
               >
                 <span className="min-w-0 break-all">
                   {file.filename}{" "}
-                  <span className="text-sm text-muted">{formatBytes(file.sizeBytes)}</span>
+                  <span className="text-sm text-muted">{formatBytes(file.sizeBytes, locale)}</span>
                 </span>
                 {file.status === "STORED" ? (
                   <a className="btn" href={attachmentHref(file.id)} rel="noreferrer">
-                    Download
+                    {t.download}
                   </a>
                 ) : (
-                  <span className="text-sm text-gold">{OMITTED[file.status]}</span>
+                  <span className="text-sm text-gold">{t.skipped[file.status]}</span>
                 )}
               </li>
             ))}

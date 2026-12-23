@@ -88,9 +88,9 @@ npm run seed:admin
 ```
 
 1. Type a username and a password of at least 12 characters.
-2. Sign in at the address it prints. There is no second factor, so use a password you do not use anywhere else.
+2. Sign in at the address it prints. Then turn on **Settings → Two-step sign-in** to ask new devices for a phone code.
 
-To change the password, use **Change password** at the top of the panel. If you forget it, run the command again with the same username.
+To change the password, use **Change password** at the top of the panel. If you forget it, run the command again (it also turns off two-step sign-in) with the same username.
 After 5 failed attempts the account locks for 15 minutes, then 1 hour, then 6 hours. The lock only affects new devices:
 a device that has signed in before is remembered for 180 days and has its own limit of 10 attempts every 15 minutes.
 After 2 failures from one network, new devices must also pass a Turnstile check. Changing the password forgets every
@@ -181,12 +181,35 @@ Your domain never sends mail, so tell other servers to reject anything that clai
 - The 3D view lowers its quality on slow devices. A flat 2D view replaces it without WebGL, with reduced motion or on
   weak phones.
 
+- Pages for visitors appear in Spanish or English, following the browser. The panel is always in English.
+- `https://yourdomain.com/#name` opens an inbox directly. The name stays in the browser and out of the server logs.
+- A verification code found in an email is shown on top with a copy button.
+- New mail plays a sound, which can be turned off, and shows a count in the tab title. A hidden tab checks every
+  30 seconds, for 10 minutes.
+
+## Backups
+
+Every day between 06:00 and 08:00 UTC the Worker asks the site for a copy of the database. It is encrypted with a key
+derived from `ENCRYPTION_KEY`, stored in R2 under `backup/`, and kept for 14 days. Above 100 MB of mail it becomes
+weekly, on Sundays, to stay within Neon's free transfer.
+
+```powershell
+npm run backup -- list
+npm run backup -- check 2026-12-24
+npm run backup -- restore 2026-12-24
+```
+
+- `restore` adds what is missing. It never changes or deletes what exists, but it does bring back things you deleted.
+- Attachments already live in R2 and are not copied: the files of a deleted message are gone for good.
+- Deleted messages remain inside the encrypted copies until those expire.
+
 ## Security
 
 - Each network (IPv4 address or IPv6 /64) waits 10 seconds between inboxes. Refreshing an open one has no wait.
 - Sign-in attempts and failed inbox searches are counted per IP in the database, in tables that clean themselves up.
 - Password, key recovery and security mail are encrypted with AES-256-GCM. **Mail and notes are not encrypted**,
   because search uses them: do not write passwords in the notes.
+- The first admin is the owner and manages the others in **Settings**. Deleting an admin deletes everything they had.
 - Every time a secret is shown or copied, it is logged with date and IP.
 - Email HTML is sanitized and shown isolated, without scripts and with remote images blocked.
 - Images embedded in an email appear as attachments, not inside the text.
@@ -218,6 +241,7 @@ An inbox in use makes up to 360 requests per hour, and also keeps the Neon datab
 | `npm run dev` | Site in development mode |
 | `npm run local:db` | Local database, stored in `.local` |
 | `npm run seed:admin` | Create an admin or reset its access |
+| `npm run backup` | List, check and restore backups |
 | `npm run mailbox` | Create and list addresses, read messages |
 | `npm test` | Tests with a temporary PostgreSQL, no external services |
 | `npm run typecheck` | Type checking |
