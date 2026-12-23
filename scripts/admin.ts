@@ -1,10 +1,8 @@
 import { createInterface } from "node:readline";
 import { Writable } from "node:stream";
-import QRCode from "qrcode";
 import { db } from "../src/lib/db";
 import { env } from "../src/lib/env";
 import { provisionAdmin } from "../src/lib/provision-admin";
-import { generateTotpSecret, matchTotp, totpUri } from "../src/lib/totp";
 
 let muted = false;
 const output = new Writable({
@@ -31,7 +29,6 @@ async function ask(question: string, hidden = false): Promise<string> {
 }
 
 async function main() {
-  const domain = env().MAIL_DOMAIN;
   const username = (await ask("Username: ")).trim().toLowerCase();
   if (!/^[a-z0-9._-]{3,64}$/.test(username)) {
     throw new Error("The username must be 3 to 64 characters: letters, numbers, dots, dashes.");
@@ -39,7 +36,7 @@ async function main() {
   const existing = await db().admin.findUnique({ where: { username } });
   if (existing) {
     const answer = await ask(
-      "That user already exists. Replace its password and 2FA, and end its sessions? (yes/no): ",
+      "That user already exists. Replace its password and end its sessions? (yes/no): ",
     );
     if (!/^y(es)?$/i.test(answer.trim())) throw new Error("Nothing changed.");
   }
@@ -52,22 +49,8 @@ async function main() {
     throw new Error("The passwords do not match.");
   }
 
-  const totpSecret = generateTotpSecret();
-  const uri = totpUri(totpSecret, username, `Mail ${domain}`);
-  console.log("\nScan this code with your authenticator app:\n");
-  console.log(await QRCode.toString(uri, { type: "terminal", small: true }));
-  console.log(`Or type the key by hand: ${totpSecret}\n`);
-
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const totpStep = matchTotp(totpSecret, (await ask("6-digit code: ")).replace(/\s/g, ""));
-    if (totpStep !== null) {
-      await provisionAdmin({ username, password, totpSecret, totpStep });
-      console.log(`\nDone. Wait for the next code and sign in at /${env().ADMIN_PATH}`);
-      return;
-    }
-    console.log("Wrong code. Also check the clock on your PC and phone.");
-  }
-  throw new Error("Too many attempts. Nothing was saved.");
+  await provisionAdmin({ username, password });
+  console.log(`\nDone. Sign in at /${env().ADMIN_PATH}`);
 }
 
 main()

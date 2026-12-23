@@ -10,14 +10,10 @@ type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
 const HOST = "https://web.test";
 const PASSWORD = "contraseña-larga-1";
-const TOTP = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
 const routes = new Map<string, Partial<Record<Method, Handler>>>();
 let db: typeof import("@/lib/db").db;
-let totpAt: typeof import("@/lib/totp").totpAt;
 let cookie = "";
 let ip = 0;
-
-const currentStep = () => Math.floor(Date.now() / 30_000);
 
 async function call(
   method: Method,
@@ -46,8 +42,8 @@ async function call(
   return { response, status: response.status, data: text ? JSON.parse(text) : null, text };
 }
 
-const signIn = (code: string, password = PASSWORD, headers = {}) =>
-  call("POST", "login", { anonymous: true, headers, body: { username: "Root", password, code } });
+const signIn = (password = PASSWORD, headers = {}) =>
+  call("POST", "login", { anonymous: true, headers, body: { username: "Root", password } });
 
 async function seedMessage(alias: string, withFile = true) {
   const mailbox = await db().mailbox.upsert({
@@ -86,7 +82,6 @@ async function seedMessage(alias: string, withFile = true) {
 beforeAll(async () => {
   await startHarness();
   ({ db } = await import("@/lib/db"));
-  ({ totpAt } = await import("@/lib/totp"));
   for (const file of globSync("src/app/api/admin/**/route.ts")) {
     const name = file.replaceAll("\\", "/").replace("src/app/api/admin/", "").replace("/route.ts", "");
     routes.set(name, await import(pathToFileURL(file).href));
@@ -107,7 +102,7 @@ beforeEach(async () => {
   await db().mailbox.deleteMany();
   await db().admin.deleteMany();
   const { provisionAdmin } = await import("@/lib/provision-admin");
-  await provisionAdmin({ username: "root", password: PASSWORD, totpSecret: TOTP, totpStep: 0 });
+  await provisionAdmin({ username: "root", password: PASSWORD });
   const { createSession } = await import("@/lib/session");
   const admin = await db().admin.findFirstOrThrow();
   cookie = `session=${await createSession(admin.id, "test", null)}`;
@@ -147,33 +142,30 @@ it("every write requires the same origin", async () => {
   }
 });
 
-it("signs in with password and code, and the code works once", async () => {
-  const code = totpAt(TOTP, currentStep());
-  const first = await signIn(code);
-  expect(first.status).toBe(200);
-  expect(first.response.headers.get("set-cookie")).toMatch(/HttpOnly; SameSite=Strict/);
-  expect((await signIn(code)).status).toBe(401);
+it("signs in with the right password", async () => {
+  const answer = await signIn();
+  expect(answer.status).toBe(200);
+  expect(answer.response.headers.get("set-cookie")).toMatch(/HttpOnly; SameSite=Strict/);
 });
 
-it("unknown user, wrong password and wrong code look the same", async () => {
-  const code = totpAt(TOTP, currentStep());
+it("unknown user and wrong password look the same", async () => {
   const answers = [
-    await signIn(code, "otra-contraseña"),
-    await signIn("000000" === code ? "000001" : "000000"),
+    await signIn("otra-contraseña"),
     await call("POST", "login", {
       anonymous: true,
-      body: { username: "nadie", password: PASSWORD, code },
+      body: { username: "nadie", password: PASSWORD },
     }),
   ];
+  expect(answers[0]!.status).toBe(401);
   expect(new Set(answers.map((a) => `${a.status}${a.text}`)).size).toBe(1);
 });
 
 it("locks after 5 failures even if the next details are right", async () => {
-  await Promise.all(Array.from({ length: 5 }, () => signIn("111111", "mala")));
-  expect((await signIn(totpAt(TOTP, currentStep()))).status).toBe(401);
+  await Promise.all(Array.from({ length: 5 }, () => signIn("mala")));
+  expect((await signIn()).status).toBe(401);
   expect((await db().admin.findFirstOrThrow()).lockedUntil!.getTime()).toBeGreaterThan(Date.now());
   await db().admin.updateMany({ data: { lockedUntil: new Date(Date.now() - 1) } });
-  expect((await signIn(totpAt(TOTP, currentStep()))).status).toBe(200);
+  expect((await signIn()).status).toBe(200);
 });
 
 it("limits attempts per IP", async () => {
@@ -308,12 +300,6 @@ it("a changed or moved ciphertext does not decrypt", async () => {
   expect(() => decrypt(sealed, "a:2")).toThrow();
   expect(() => decrypt(`${sealed.slice(0, -2)}AA`, "a:1")).toThrow();
   expect(encrypt("hola", "a:1")).not.toBe(sealed);
-});
-
-it("TOTP matches the RFC 6238 vectors", () => {
-  expect(totpAt(TOTP, Math.floor(59 / 30))).toBe("287082");
-  expect(totpAt(TOTP, Math.floor(1_111_111_109 / 30))).toBe("081804");
-  expect(totpAt(TOTP, Math.floor(20_000_000_000 / 30))).toBe("353130");
 });
 
 it("the proxy hides the internal path and protects the admin one", async () => {
