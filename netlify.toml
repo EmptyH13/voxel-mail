@@ -5,6 +5,10 @@
 [build.environment]
   NODE_VERSION = "22"
 
+# Runs the site as an app. Without it, Netlify would publish the build folder as plain files.
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
+
 # Static files are served by the CDN and do not go through next.config.ts.
 [[headers]]
   for = "/*"
