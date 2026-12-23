@@ -161,13 +161,12 @@ Your domain never sends mail, so tell other servers to reject anything that clai
 
 | Type | Name | Content |
 | --- | --- | --- |
-| TXT | `@` | `v=spf1 -all` |
+| TXT | `@` | `v=spf1 include:_spf.mx.cloudflare.net -all` |
 | TXT | `_dmarc` | `v=DMARC1; p=reject; adkim=s; aspf=s` |
 
-- Email Routing adds its own SPF record, `v=spf1 include:_spf.mx.cloudflare.net ~all`, and locks it. Unlock it in the
-  Email Routing settings and **edit that record**. A domain with two SPF records is invalid.
-- SPF describes who may *send* for the domain, so it should not affect receiving. Cloudflare's documentation does not
-  cover this change: repeat the Gmail test, and restore the original record if mail stops arriving.
+- Email Routing adds its own SPF record, ending in `~all`. **Edit that record** instead of adding another: a domain with
+  two SPF records is invalid.
+- Keep the `include`. With only `v=spf1 -all`, Cloudflare marks Email Routing as misconfigured.
 - Leave the MX records and the DKIM record as they are.
 
 ## Public site
