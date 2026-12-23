@@ -90,7 +90,7 @@ npm run seed:admin
 1. Type a username and a password of at least 12 characters.
 2. Sign in at the address it prints. There is no second factor, so use a password you do not use anywhere else.
 
-If you forget the password, run the command again with the same username.
+To change the password, use **Change password** at the top of the panel. If you forget it, run the command again with the same username.
 After 5 failed attempts the account locks for 15 minutes, then 1 hour, then 6 hours. The lock only affects new devices:
 a device that has signed in before is remembered for 180 days and has its own limit of 10 attempts every 15 minutes.
 After 2 failures from one network, new devices must also pass a Turnstile check. Changing the password forgets every

@@ -7,6 +7,7 @@ export const AUDIT_ACTIONS = {
   login_locked: "Sign-in locked for new devices",
   logout: "Signed out",
   admin_provisioned: "Admin created or reset",
+  password_change: "Password changed",
   mailbox_create: "Address created",
   mailbox_update: "Address changed",
   mailbox_delete: "Address deleted",

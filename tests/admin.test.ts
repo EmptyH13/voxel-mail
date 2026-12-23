@@ -124,7 +124,7 @@ it("no admin endpoint answers without a session", async () => {
       checked += 1;
     }
   }
-  expect(checked).toBe(17);
+  expect(checked).toBe(18);
 });
 
 it("every write requires the same origin", async () => {
@@ -206,6 +206,25 @@ it("changing the password forgets known devices", async () => {
   await provisionAdmin({ username: "root", password: "otra-clave-larga" });
   await Promise.all(Array.from({ length: 5 }, () => signIn("mala")));
   expect((await signIn("otra-clave-larga", known)).status).toBe(401);
+});
+
+it("changes the password from the panel, keeps this session and ends the others", async () => {
+  const { createSession } = await import("@/lib/session");
+  await createSession(adminId, "test", null);
+  const change = (current: string, next: string) =>
+    call("POST", "password", { body: { current, next } });
+  expect((await change("mala", "otra-clave-larga")).status).toBe(400);
+  expect((await change(PASSWORD, "corta")).status).toBe(400);
+  expect((await change(PASSWORD, PASSWORD)).status).toBe(400);
+  const changed = await change(PASSWORD, "otra-clave-larga");
+  expect(changed.status).toBe(200);
+  expect(changed.response.headers.get("set-cookie")).toMatch(/^device=/);
+  expect(await db().session.count()).toBe(1);
+  expect((await call("GET", "mailboxes")).status).toBe(200);
+  expect((await signIn()).status).toBe(401);
+  expect((await signIn("otra-clave-larga")).status).toBe(200);
+  for (let i = 0; i < 5; i++) expect((await change("mala", "x".repeat(12))).status).toBe(400);
+  expect((await change("otra-clave-larga", "x".repeat(12))).status).toBe(429);
 });
 
 it("asks for a check after 2 failures from one network, whoever the user is", async () => {

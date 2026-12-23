@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 import { usePolling } from "@/lib/use-polling";
+import { PasswordForm } from "./password-form";
 
 interface Confirmation {
   title: string;
@@ -145,6 +146,7 @@ export function PanelProvider(props: {
 function Header({ username }: { username: string }) {
   const { base, api, notify } = usePanel();
   const pathname = usePathname();
+  const [changing, setChanging] = useState(false);
   const links = [
     { href: base, label: "Overview" },
     { href: `${base}/mail`, label: "Mail" },
@@ -178,13 +180,17 @@ function Header({ username }: { username: string }) {
             </Link>
           ))}
         </nav>
-        <div className="ml-auto flex items-center gap-3">
+        <div className="ml-auto flex flex-wrap items-center gap-3">
           <span className="text-sm text-muted">{username}</span>
+          <button className="btn" type="button" onClick={() => setChanging(true)}>
+            Change password
+          </button>
           <button className="btn" type="button" onClick={logout}>
             Sign out
           </button>
         </div>
       </div>
+      {changing && <PasswordForm username={username} onClose={() => setChanging(false)} />}
     </header>
   );
 }
