@@ -10,10 +10,10 @@ const PAGE_SIZE = 30;
 
 export const GET = adminRoute(
   z.object({ q: querySchema, page: pageSchema }),
-  async ({ id, input: { q, page } }) => {
+  async ({ id, adminId, input: { q, page } }) => {
     const contains = { contains: q, mode: "insensitive" as const };
     const where: Prisma.MessageWhereInput = {
-      mailboxId: id,
+      mailbox: { id, adminId },
       ...(q && { OR: [{ subject: contains }, { fromAddress: contains }, { fromName: contains }] }),
     };
     const [total, items] = await Promise.all([
@@ -47,7 +47,7 @@ const deleteSchema = z.union([
 ]);
 
 export const DELETE = adminRoute(deleteSchema, async ({ id, input, adminId, ip }) => {
-  const mailbox = await db().mailbox.findUnique({ where: { id } });
+  const mailbox = await db().mailbox.findFirst({ where: { id, adminId } });
   if (!mailbox) throw notFound();
   const all = "all" in input;
   const deleted = await deleteMessages({

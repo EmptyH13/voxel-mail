@@ -91,7 +91,10 @@ npm run seed:admin
 2. Sign in at the address it prints. There is no second factor, so use a password you do not use anywhere else.
 
 If you forget the password, run the command again with the same username.
-After 5 failed attempts the account locks for 15 minutes. A session lasts 8 hours, or 30 minutes without activity.
+After 5 failed attempts the account locks for 15 minutes, then 1 hour, then 6 hours. The lock only affects new devices:
+a device that has signed in before is remembered for 180 days and has its own limit of 10 attempts every 15 minutes.
+After 2 failures from one network, new devices must also pass a Turnstile check. Changing the password forgets every
+device. Each admin only sees their own addresses, messages, accounts and activity. A session lasts 8 hours, or 30 minutes without activity.
 
 **Save a copy of `ENCRYPTION_KEY` outside this PC.** Without it, the saved secrets cannot be recovered.
 
@@ -180,6 +183,7 @@ Your domain never sends mail, so tell other servers to reject anything that clai
 
 ## Security
 
+- Each network (IPv4 address or IPv6 /64) waits 10 seconds between inboxes. Refreshing an open one has no wait.
 - Sign-in attempts and failed inbox searches are counted per IP in the database, in tables that clean themselves up.
 - Password, key recovery and security mail are encrypted with AES-256-GCM. **Mail and notes are not encrypted**,
   because search uses them: do not write passwords in the notes.

@@ -39,7 +39,11 @@ function loadTurnstile(): Promise<TurnstileApi> {
   return loading;
 }
 
-export function Turnstile(props: { siteKey: string; onToken: (token: string) => void }) {
+export function Turnstile(props: {
+  siteKey: string;
+  label: string;
+  onToken: (token: string) => void;
+}) {
   const { siteKey, onToken } = props;
   const container = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
@@ -68,7 +72,7 @@ export function Turnstile(props: { siteKey: string; onToken: (token: string) => 
 
   return (
     <div className="mt-3">
-      <p className="mb-2 text-sm">Quick check before opening more inboxes:</p>
+      <p className="mb-2 text-sm">{props.label}</p>
       <div ref={container} />
       {failed && (
         <p role="alert" className="text-sm text-redstone">

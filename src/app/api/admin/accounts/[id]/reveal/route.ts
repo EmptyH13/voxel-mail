@@ -11,7 +11,7 @@ const schema = z.object({
 });
 
 export const POST = adminRoute(schema, async ({ id, input: { field, via }, adminId, ip }) => {
-  const account = await db().account.findUnique({ where: { id } });
+  const account = await db().account.findFirst({ where: { id, adminId } });
   const stored = account?.[SECRET_COLUMNS[field]];
   if (!account || !stored) throw notFound();
   const value = decrypt(stored, secretContext(id, field));

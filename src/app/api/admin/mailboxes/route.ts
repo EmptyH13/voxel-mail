@@ -16,8 +16,9 @@ const listSchema = z.object({
   active: z.stringbool().optional(),
 });
 
-export const GET = adminRoute(listSchema, async ({ input }) => {
+export const GET = adminRoute(listSchema, async ({ input, adminId }) => {
   const where: Prisma.MailboxWhereInput = {
+    adminId,
     localPart: { contains: input.q.toLowerCase().split("@")[0] },
     visibility: input.visibility,
     active: input.active,
@@ -53,7 +54,7 @@ export const POST = adminRoute(createSchema, async ({ input, adminId, ip }) => {
   const domain = env().MAIL_DOMAIN;
   try {
     const mailbox = await db().mailbox.create({
-      data: { localPart: input.alias, domain, visibility: input.visibility },
+      data: { adminId, localPart: input.alias, domain, visibility: input.visibility },
     });
     const address = `${mailbox.localPart}@${domain}`;
     await audit({

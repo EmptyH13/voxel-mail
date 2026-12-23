@@ -26,7 +26,10 @@ model Admin {
   passwordHash   String
   failedAttempts Int        @default(0)
   lockedUntil    DateTime?  @db.Timestamptz(3)
+  lockCount      Int        @default(0)
   createdAt      DateTime   @default(now()) @db.Timestamptz(3)
+  mailboxes      Mailbox[]
+  accounts       Account[]
   sessions       Session[]
   auditLogs      AuditLog[]
 }
@@ -48,6 +51,8 @@ model Session {
 
 model Mailbox {
   id         String     @id @default(uuid()) @db.Uuid
+  adminId    String     @db.Uuid
+  admin      Admin      @relation(fields: [adminId], references: [id], onDelete: Restrict)
   localPart  String
   domain     String
   visibility Visibility @default(PUBLIC)
@@ -58,6 +63,7 @@ model Mailbox {
   accounts   Account[]
 
   @@unique([localPart, domain])
+  @@index([adminId])
   @@index([createdAt])
 }
 
@@ -99,6 +105,8 @@ model Attachment {
 
 model Account {
   id              String    @id @default(uuid()) @db.Uuid
+  adminId         String    @db.Uuid
+  admin           Admin     @relation(fields: [adminId], references: [id], onDelete: Restrict)
   platform        String
   mail            String
   passwordEnc     String?
@@ -110,6 +118,7 @@ model Account {
   publishedAt     DateTime  @default(now()) @map("published_at") @db.Timestamptz(3)
   editedAt        DateTime? @map("edited_at") @db.Timestamptz(3)
 
+  @@index([adminId])
   @@index([publishedAt(sort: Desc)])
   @@index([platform])
   @@index([mailboxId])

@@ -68,11 +68,16 @@ beforeEach(async () => {
   objects.clear();
   vi.spyOn(console, "error").mockImplementation(() => {});
   await db().mailbox.deleteMany();
+  const { id: adminId } = await db().admin.upsert({
+    where: { username: "owner" },
+    create: { username: "owner", passwordHash: "x" },
+    update: {},
+  });
   await db().mailbox.createMany({
     data: [
-      { localPart: "hola", domain: "test.com" },
-      { localPart: "off", domain: "test.com", active: false },
-      { localPart: "priv", domain: "test.com", visibility: "PRIVATE" },
+      { adminId, localPart: "hola", domain: "test.com" },
+      { adminId, localPart: "off", domain: "test.com", active: false },
+      { adminId, localPart: "priv", domain: "test.com", visibility: "PRIVATE" },
     ],
   });
 });

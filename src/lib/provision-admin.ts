@@ -11,6 +11,7 @@ export async function provisionAdmin(input: { username: string; password: string
     passwordHash: await hashPassword(input.password),
     failedAttempts: 0,
     lockedUntil: null,
+    lockCount: 0,
   };
   await db().admin.upsert({
     where: { id },

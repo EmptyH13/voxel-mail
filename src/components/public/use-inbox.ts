@@ -2,11 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MessageDto, MessageSummaryDto } from "@/lib/dto";
+import { useCooldown } from "@/lib/use-cooldown";
 import { usePolling } from "@/lib/use-polling";
+import { OPEN_WAIT_SECONDS } from "@/lib/wait";
 
 const REFRESH_MS = 10_000;
 
 export class ChallengeError extends Error {}
+class WaitError extends Error {}
 
 async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
   let response: Response;
@@ -23,6 +26,7 @@ async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promi
   }
   const data = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
   if (response.status === 403 && data?.error === "challenge") throw new ChallengeError();
+  if (response.headers.has("retry-after")) throw new WaitError(data?.error);
   if (!response.ok || !data) throw new Error(data?.error ?? "Something went wrong. Try again.");
   return data;
 }
@@ -39,6 +43,7 @@ export function useInbox(onArrival: (count: number) => void) {
   const [inbox, setInbox] = useState<OpenInbox | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "challenge">("idle");
   const [error, setError] = useState("");
+  const { left: wait, start: startWait } = useCooldown(OPEN_WAIT_SECONDS);
   const pending = useRef("");
   const refresh = useRef<() => Promise<void>>(async () => {});
   const address = inbox?.address;
@@ -55,6 +60,7 @@ export function useInbox(onArrival: (count: number) => void) {
         });
         setInbox({ address: target, messages });
         setStatus("idle");
+        startWait();
         onArrival(messages.length);
       } catch (reason) {
         if (reason instanceof ChallengeError) {
@@ -62,10 +68,11 @@ export function useInbox(onArrival: (count: number) => void) {
           return;
         }
         setStatus("idle");
-        setError((reason as Error).message);
+        if (reason instanceof WaitError) startWait();
+        else setError((reason as Error).message);
       }
     },
-    [onArrival],
+    [onArrival, startWait],
   );
 
   const solve = useCallback((token: string) => void open(pending.current, token), [open]);
@@ -103,7 +110,7 @@ export function useInbox(onArrival: (count: number) => void) {
         if (reason instanceof ChallengeError) {
           pending.current = address;
           setStatus("challenge");
-        } else setError((reason as Error).message);
+        } else if (!(reason instanceof WaitError)) setError((reason as Error).message);
       }
       busy = false;
     };
@@ -114,5 +121,5 @@ export function useInbox(onArrival: (count: number) => void) {
   }, [address, status, onArrival]);
   usePolling(reload, address && status === "idle" ? REFRESH_MS : null);
 
-  return { inbox, status, error, open, solve, close, reload };
+  return { inbox, status, error, open, solve, close, reload, wait };
 }

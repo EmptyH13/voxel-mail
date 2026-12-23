@@ -9,8 +9,11 @@ const schema = z.object({
   action: z.enum(Object.keys(AUDIT_ACTIONS) as [string, ...string[]]).optional(),
 });
 
-export const GET = adminRoute(schema, async ({ input: { page, action } }) => {
-  const where = action ? { action } : {};
+export const GET = adminRoute(schema, async ({ input: { page, action }, adminId }) => {
+  // Failed sign-ins with unknown usernames belong to nobody, so every admin sees them.
+  const where = {
+    AND: [{ OR: [{ adminId }, { adminId: null, action: "login_failed" }] }, { action }],
+  };
   const [total, items] = await Promise.all([
     db().auditLog.count({ where }),
     db().auditLog.findMany({

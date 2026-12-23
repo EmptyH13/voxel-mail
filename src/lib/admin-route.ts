@@ -9,6 +9,7 @@ export class HttpError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly headers: Record<string, string> = {},
   ) {
     super(message);
   }
@@ -70,7 +71,10 @@ export async function respond(run: () => Promise<unknown>): Promise<Response> {
     return Response.json(result ?? { ok: true }, { headers: NO_STORE });
   } catch (error) {
     if (error instanceof HttpError) {
-      return Response.json({ error: error.message }, { status: error.status, headers: NO_STORE });
+      return Response.json(
+        { error: error.message },
+        { status: error.status, headers: { ...error.headers, ...NO_STORE } },
+      );
     }
     console.error("api/admin", error);
     return Response.json(

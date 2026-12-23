@@ -21,9 +21,11 @@ const listSchema = z.object({
   order: z.enum(["desc", "asc"]).default("desc"),
 });
 
-export const GET = adminRoute(listSchema, async ({ input: { q, page, platform, order } }) => {
+export const GET = adminRoute(listSchema, async ({ input, adminId }) => {
+  const { q, page, platform, order } = input;
   const contains = { contains: q, mode: "insensitive" as const };
   const where: Prisma.AccountWhereInput = {
+    adminId,
     platform,
     ...(q && { OR: [{ platform: contains }, { mail: contains }, { notes: contains }] }),
   };
@@ -37,6 +39,7 @@ export const GET = adminRoute(listSchema, async ({ input: { q, page, platform, o
       include: accountInclude,
     }),
     db().account.findMany({
+      where: { adminId },
       distinct: ["platform"],
       orderBy: { platform: "asc" },
       select: { platform: true },
@@ -51,11 +54,12 @@ export const GET = adminRoute(listSchema, async ({ input: { q, page, platform, o
 });
 
 export const POST = adminRoute(createAccountSchema, async ({ input, adminId, ip }) => {
-  await assertMailbox(input.mailboxId);
+  await assertMailbox(input.mailboxId, adminId);
   const id = randomUUID();
   await db().account.create({
     data: {
       id,
+      adminId,
       platform: input.platform,
       mail: input.mail,
       notes: input.notes || null,

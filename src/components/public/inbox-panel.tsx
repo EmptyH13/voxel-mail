@@ -5,6 +5,7 @@ import { MessageView } from "@/components/message-view";
 import { ReloadButton } from "@/components/reload-button";
 import { RelativeTime } from "@/components/relative-time";
 import type { MessageDto } from "@/lib/dto";
+import { RELOAD_WAIT_SECONDS } from "@/lib/wait";
 import { fetchMessage, type OpenInbox } from "./use-inbox";
 
 export function InboxPanel(props: {
@@ -38,7 +39,11 @@ export function InboxPanel(props: {
           </button>
         ) : (
           <div className="flex shrink-0 flex-wrap justify-end gap-2">
-            <ReloadButton onReload={onReload} disabled={Boolean(props.challenge)} />
+            <ReloadButton
+              onReload={onReload}
+              disabled={Boolean(props.challenge)}
+              waitSeconds={RELOAD_WAIT_SECONDS}
+            />
             <button className="btn" type="button" onClick={onClose}>
               Close
             </button>

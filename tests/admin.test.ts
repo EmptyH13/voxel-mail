@@ -13,6 +13,7 @@ const PASSWORD = "contraseña-larga-1";
 const routes = new Map<string, Partial<Record<Method, Handler>>>();
 let db: typeof import("@/lib/db").db;
 let cookie = "";
+let adminId = "";
 let ip = 0;
 
 async function call(
@@ -48,7 +49,7 @@ const signIn = (password = PASSWORD, headers = {}) =>
 async function seedMessage(alias: string, withFile = true) {
   const mailbox = await db().mailbox.upsert({
     where: { localPart_domain: { localPart: alias, domain: "test.com" } },
-    create: { localPart: alias, domain: "test.com" },
+    create: { adminId, localPart: alias, domain: "test.com" },
     update: {},
   });
   const key = `att/${randomUUID()}/0`;
@@ -105,6 +106,7 @@ beforeEach(async () => {
   await provisionAdmin({ username: "root", password: PASSWORD });
   const { createSession } = await import("@/lib/session");
   const admin = await db().admin.findFirstOrThrow();
+  adminId = admin.id;
   cookie = `session=${await createSession(admin.id, "test", null)}`;
 });
 
@@ -166,6 +168,122 @@ it("locks after 5 failures even if the next details are right", async () => {
   expect((await db().admin.findFirstOrThrow()).lockedUntil!.getTime()).toBeGreaterThan(Date.now());
   await db().admin.updateMany({ data: { lockedUntil: new Date(Date.now() - 1) } });
   expect((await signIn()).status).toBe(200);
+});
+
+it("each lock lasts longer than the previous one", async () => {
+  for (const minutes of [15, 60, 360, 360]) {
+    await Promise.all(Array.from({ length: 5 }, () => signIn("mala")));
+    const { lockedUntil } = await db().admin.findFirstOrThrow();
+    expect(Math.round((lockedUntil!.getTime() - Date.now()) / 60_000)).toBe(minutes);
+    await db().admin.updateMany({ data: { lockedUntil: new Date(Date.now() - 1) } });
+  }
+});
+
+it("parallel guesses cannot get past the lock", async () => {
+  await Promise.all(Array.from({ length: 24 }, () => signIn("mala")));
+  expect((await signIn()).status).toBe(401);
+  expect((await db().admin.findFirstOrThrow()).lockCount).toBe(1);
+});
+
+it("strangers cannot lock out a known device, which has its own limit", async () => {
+  const cookies = (await signIn()).response.headers.getSetCookie();
+  const device = cookies.find((value) => value.startsWith("device="))!;
+  expect(device).toMatch(/HttpOnly; SameSite=Strict/);
+  const known = { cookie: device.split(";")[0]! };
+  await Promise.all(Array.from({ length: 5 }, () => signIn("mala")));
+  expect((await signIn()).status).toBe(401);
+  expect((await signIn(PASSWORD, known)).status).toBe(200);
+  expect((await signIn()).status).toBe(401);
+  expect((await signIn(PASSWORD, { cookie: `${known.cookie}x` })).status).toBe(401);
+  for (let i = 0; i < 10; i++) expect((await signIn("mala", known)).status).toBe(401);
+  expect((await signIn(PASSWORD, known)).status).toBe(401);
+});
+
+it("changing the password forgets known devices", async () => {
+  const cookies = (await signIn()).response.headers.getSetCookie();
+  const known = { cookie: cookies.find((value) => value.startsWith("device="))!.split(";")[0]! };
+  const { provisionAdmin } = await import("@/lib/provision-admin");
+  await provisionAdmin({ username: "root", password: "otra-clave-larga" });
+  await Promise.all(Array.from({ length: 5 }, () => signIn("mala")));
+  expect((await signIn("otra-clave-larga", known)).status).toBe(401);
+});
+
+it("asks for a check after 2 failures from one network, whoever the user is", async () => {
+  let accepts = false;
+  const real = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input).includes("challenges.cloudflare.com")
+      ? Response.json({ success: accepts })
+      : real(input, init),
+  );
+  try {
+    for (const username of ["Root", "nadie"]) {
+      const network = username === "Root" ? "2001:db8:1:1" : "2001:db8:2:2";
+      const attempt = (password: string, host: number, token?: string) =>
+        call("POST", "login", {
+          anonymous: true,
+          headers: { "x-nf-client-connection-ip": `${network}::${host}` },
+          body: { username, password, token },
+        });
+      for (const host of [1, 2]) expect((await attempt("mala", host)).status).toBe(401);
+      const blocked = await attempt(PASSWORD, 3);
+      expect([blocked.status, blocked.data.error]).toEqual([403, "challenge"]);
+      accepts = false;
+      expect((await attempt(PASSWORD, 4, "bad")).status).toBe(403);
+      accepts = true;
+      expect((await attempt(PASSWORD, 5, "good")).status).toBe(username === "Root" ? 200 : 401);
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("each admin only sees and changes their own things", async () => {
+  const { mailbox, message } = await seedMessage("mine");
+  const account = await call("POST", "accounts", {
+    body: { platform: "Mine", mail: "m@test.com", password: "secreto-1" },
+  });
+  const { provisionAdmin } = await import("@/lib/provision-admin");
+  const { createSession } = await import("@/lib/session");
+  await provisionAdmin({ username: "other", password: PASSWORD });
+  const other = await db().admin.findUniqueOrThrow({ where: { username: "other" } });
+  const owner = cookie;
+  cookie = `session=${await createSession(other.id, "test", null)}`;
+
+  for (const list of ["mailboxes", "accounts"]) {
+    expect((await call("GET", list)).data.total, list).toBe(0);
+  }
+  expect((await call("GET", "accounts")).data.platforms).toEqual([]);
+  expect((await call("GET", "mailboxes/[id]/messages", { id: mailbox.id })).data.total).toBe(0);
+  expect((await call("GET", `stats?since=${new Date(0).toISOString()}`)).data).toMatchObject({
+    activeMailboxes: 0,
+    mailboxes: 0,
+    today: 0,
+    messages: 0,
+    accounts: 0,
+  });
+  expect((await call("GET", "audit")).text).not.toMatch(/Mine|"root"/);
+
+  const denied: [Method, string, string, unknown?][] = [
+    ["GET", "mailboxes/[id]", mailbox.id],
+    ["PATCH", "mailboxes/[id]", mailbox.id, { active: false }],
+    ["DELETE", "mailboxes/[id]", mailbox.id],
+    ["DELETE", "mailboxes/[id]/messages", mailbox.id, { all: true }],
+    ["GET", "messages/[id]", message.id],
+    ["GET", "attachments/[id]", message.attachments[0]!.id],
+    ["PATCH", "accounts/[id]", account.data.id, { notes: "x" }],
+    ["DELETE", "accounts/[id]", account.data.id],
+    ["POST", "accounts/[id]/reveal", account.data.id, { field: "password", via: "show" }],
+  ];
+  for (const [method, path, id, body] of denied) {
+    expect((await call(method, path, { id, body })).status, `${method} ${path}`).toBe(404);
+  }
+  const linked = { platform: "X", mail: "x@test.com", mailboxId: mailbox.id, makePrivate: true };
+  expect((await call("POST", "accounts", { body: linked })).status).toBe(400);
+
+  cookie = owner;
+  expect((await call("GET", "mailboxes")).data.items[0]).toMatchObject({ messages: 1, active: true });
+  expect((await call("GET", "accounts")).data.total).toBe(1);
 });
 
 it("limits attempts per IP", async () => {

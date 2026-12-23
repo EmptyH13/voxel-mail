@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { Component, type FormEvent, type ReactNode, useCallback, useState } from "react";
 import { FlatScene } from "./flat-scene";
 import { InboxPanel } from "./inbox-panel";
-import { Turnstile } from "./turnstile";
+import { Turnstile } from "@/components/turnstile";
 import { useInbox } from "./use-inbox";
 import { useViewMode } from "./use-view-mode";
 
@@ -31,7 +31,7 @@ export function Home({ domain, siteKey }: { domain: string; siteKey: string }) {
   const onArrival = useCallback((count: number) => {
     if (count) setBurst((current) => ({ id: current.id + 1, count }));
   }, []);
-  const { inbox, status, error, open, solve, close, reload } = useInbox(onArrival);
+  const { inbox, status, error, open, solve, close, reload, wait } = useInbox(onArrival);
   const hasMail = Boolean(inbox?.messages.length);
 
   function submit(event: FormEvent) {
@@ -50,7 +50,13 @@ export function Home({ domain, siteKey }: { domain: string; siteKey: string }) {
     void open(`${name}@${domain}`);
   }
 
-  const challenge = status === "challenge" && <Turnstile siteKey={siteKey} onToken={solve} />;
+  const challenge = status === "challenge" && (
+    <Turnstile
+      siteKey={siteKey}
+      label="Quick check before opening more inboxes:"
+      onToken={solve}
+    />
+  );
 
   return (
     <div className={`fixed inset-0 overflow-hidden ${mode === "2d" ? "bg-[#3f86d8]" : "bg-[#9cc6e6]"}`}>
@@ -112,15 +118,21 @@ export function Home({ domain, siteKey }: { domain: string; siteKey: string }) {
                     autoCorrect="off"
                     spellCheck={false}
                     maxLength={320}
+                    disabled={wait > 0}
                     aria-invalid={Boolean(invalid)}
                     aria-describedby="alias-help"
                   />
                   {!alias.includes("@") && <span className="shrink-0 text-muted">@{domain}</span>}
                 </div>
-                <button className="btn btn-main px-6 text-base" disabled={status === "loading"}>
-                  {status === "loading" ? "Opening…" : "Open inbox"}
+                <button className="btn btn-main px-6 text-base" disabled={status === "loading" || wait > 0}>
+                  {status === "loading" ? "Opening…" : wait > 0 ? `Wait ${wait}s` : "Open inbox"}
                 </button>
               </div>
+              {wait > 0 && (
+                <p className="mt-3 text-sm text-muted">
+                  You can open another inbox when the countdown ends.
+                </p>
+              )}
               {(invalid || error) && (
                 <p role="alert" className="mt-3 text-redstone">
                   {invalid || error}

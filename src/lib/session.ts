@@ -6,13 +6,15 @@ import { db } from "./db";
 const TOUCH_INTERVAL_MS = 60_000;
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
-export function readSessionToken(headers: Headers): string | null {
+export function readCookie(headers: Headers, wanted: string): string | null {
   for (const part of headers.get("cookie")?.split(";") ?? []) {
     const [name, value] = part.trim().split("=");
-    if (name === SESSION_COOKIE && value) return value;
+    if (name === wanted && value) return value;
   }
   return null;
 }
+
+export const readSessionToken = (headers: Headers) => readCookie(headers, SESSION_COOKIE);
 
 export async function createSession(adminId: string, ip: string, userAgent: string | null) {
   const token = randomBytes(32).toString("base64url");

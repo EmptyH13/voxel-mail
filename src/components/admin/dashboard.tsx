@@ -14,6 +14,8 @@ const META_LABELS: Record<string, string> = {
   active: "active",
   field: "field",
   via: "via",
+  device: "device",
+  minutes: "minutes",
 };
 const META_VALUES: Record<string, string> = {
   PUBLIC: "public",

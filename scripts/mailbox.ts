@@ -3,14 +3,17 @@ import { db } from "../src/lib/db";
 import { env } from "../src/lib/env";
 
 async function main() {
-  const [command, alias] = process.argv.slice(2);
+  const [command, alias, username] = process.argv.slice(2);
   const domain = env().MAIL_DOMAIN;
 
   if (command === "create" && alias) {
     const localPart = localPartSchema.parse(alias);
+    const owners = await db().admin.findMany({ where: { username }, select: { id: true } });
+    if (owners.length !== 1) throw new Error("Say which admin owns it: create <alias> <username>");
+    const adminId = owners[0]!.id;
     await db().mailbox.upsert({
       where: { localPart_domain: { localPart, domain } },
-      create: { localPart, domain },
+      create: { adminId, localPart, domain },
       update: {},
     });
     console.log(`Ready: ${localPart}@${domain}`);
@@ -40,7 +43,7 @@ async function main() {
     }
     if (!messages.length) console.log("No messages.");
   } else {
-    console.log("Usage: npm run mailbox -- create <alias> | list | messages <alias>");
+    console.log("Usage: npm run mailbox -- create <alias> [username] | list | messages <alias>");
     process.exitCode = 1;
   }
 }

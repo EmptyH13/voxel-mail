@@ -6,8 +6,10 @@ import { parseAddress } from "./address";
 import { HttpError, readInput } from "./admin-route";
 import { db } from "./db";
 import { env } from "./env";
-import { clientIp } from "./ip";
-import { addMiss, allowLocal, clearMisses, countMisses } from "./ratelimit";
+import { clientIp, ipKey } from "./ip";
+import { addMiss, allowLocal, allowOpening, clearMisses, countMisses } from "./ratelimit";
+import { verifyTurnstile } from "./turnstile";
+import { OPEN_WAIT_SECONDS } from "./wait";
 
 export const MAX_MISSES = 6;
 const REQUESTS_PER_MINUTE = 90;
@@ -15,26 +17,9 @@ const LIST_SIZE = 50;
 
 export const challengeSchema = { token: z.string().max(4096).optional() };
 
-async function verifyTurnstile(token: string, ip: string): Promise<boolean> {
-  try {
-    const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ secret: env().TURNSTILE_SECRET_KEY, response: token, remoteip: ip }),
-      cache: "no-store",
-      signal: AbortSignal.timeout(5_000),
-    });
-    const result = (await response.json()) as { success?: boolean };
-    return result.success === true;
-  } catch (error) {
-    console.error("Turnstile did not respond", String(error));
-    return false;
-  }
-}
-
 export function limitRequests(request: Request): string {
   const ip = clientIp(request.headers);
-  if (!allowLocal(`inbox:${ip}`, REQUESTS_PER_MINUTE, 60)) {
+  if (!allowLocal(`inbox:${ipKey(ip)}`, REQUESTS_PER_MINUTE, 60)) {
     throw new HttpError(429, "Too many requests. Wait a minute.");
   }
   return ip;
@@ -46,17 +31,26 @@ export async function guardedInput<S extends z.ZodType<{ token?: string }>>(
 ) {
   const ip = limitRequests(request);
   const input = await readInput(request, schema);
-  if ((await countMisses(ip)) >= MAX_MISSES) {
+  if ((await countMisses(ipKey(ip))) >= MAX_MISSES) {
     if (!input.token || !(await verifyTurnstile(input.token, ip))) {
       throw new HttpError(403, "challenge");
     }
-    await clearMisses(ip);
+    await clearMisses(ipKey(ip));
   }
   return { ip, input };
 }
 
-export const recordMiss = (ip: string, target: string) =>
-  addMiss(ip, createHash("sha256").update(target).digest("base64url").slice(0, 22));
+const digest = (target: string) =>
+  createHash("sha256").update(target).digest("base64url").slice(0, 22);
+
+export const recordMiss = (ip: string, target: string) => addMiss(ipKey(ip), digest(target));
+
+export async function limitOpenings(ip: string, address: string) {
+  if (await allowOpening(ipKey(ip), digest(address), OPEN_WAIT_SECONDS)) return;
+  throw new HttpError(429, "Wait a few seconds before opening another inbox.", {
+    "retry-after": String(OPEN_WAIT_SECONDS),
+  });
+}
 
 // Missing, private, disabled or empty: same query and same result.
 function visibleIn(address: string): Prisma.MailboxWhereInput {

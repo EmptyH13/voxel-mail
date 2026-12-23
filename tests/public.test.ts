@@ -7,6 +7,7 @@ let db: typeof import("@/lib/db").db;
 let inbox: typeof import("@/app/api/inbox/route").POST;
 let message: typeof import("@/app/api/inbox/message/route").POST;
 let attachment: typeof import("@/app/api/inbox/attachments/[id]/route").GET;
+let adminId = "";
 let ip = 0;
 let turnstileOk = true;
 
@@ -22,6 +23,7 @@ const post = (handler: (r: Request) => Promise<Response>, body: unknown, from = 
 async function seed(alias: string, data: { active?: boolean; visibility?: "PUBLIC" | "PRIVATE" } = {}) {
   return db().mailbox.create({
     data: {
+      adminId,
       localPart: alias,
       domain: "test.com",
       ...data,
@@ -53,6 +55,7 @@ async function seed(alias: string, data: { active?: boolean; visibility?: "PUBLI
 beforeAll(async () => {
   await startHarness();
   ({ db } = await import("@/lib/db"));
+  ({ id: adminId } = await db().admin.create({ data: { username: "owner", passwordHash: "x" } }));
   inbox = (await import("@/app/api/inbox/route")).POST;
   message = (await import("@/app/api/inbox/message/route")).POST;
   attachment = (await import("@/app/api/inbox/attachments/[id]/route")).GET;
@@ -84,7 +87,7 @@ it("opens a public inbox by alias or full address", async () => {
 it("missing, private, disabled, empty and invalid addresses look the same", async () => {
   await seed("privada", { visibility: "PRIVATE" });
   await seed("apagada", { active: false });
-  await db().mailbox.create({ data: { localPart: "vacia", domain: "test.com" } });
+  await db().mailbox.create({ data: { adminId, localPart: "vacia", domain: "test.com" } });
   const answers = new Set<string>();
   for (const address of ["privada", "apagada", "vacia", "nadie", "a b", "hola@otro.com"]) {
     const response = await post(inbox, { address });
@@ -118,11 +121,32 @@ it("attachments of private inboxes cannot be downloaded", async () => {
   expect((await get("no-es-un-id")).status).toBe(404);
 });
 
+const skipWait = () => db().rateLimit.deleteMany({ where: { key: { startsWith: "open:" } } });
+
+it("makes one network wait between inboxes, but not to refresh an open one", async () => {
+  await seed("hola");
+  const from = "6.6.6.6";
+  const status = async (address: string, ip = from) => (await post(inbox, { address }, ip)).status;
+  expect(await status("hola")).toBe(200);
+  const early = await post(inbox, { address: "nadie" }, from);
+  expect([early.status, early.headers.get("retry-after")]).toEqual([429, "10"]);
+  expect(await status("nadie", "6.6.6.7")).toBe(200);
+  for (let i = 0; i < 3; i++) expect(await status("hola")).toBe(200);
+  const rows = await db().rateLimit.findMany({ where: { key: `open:${from}` } });
+  expect(rows[0]!.resetAt.getTime() - Date.now()).toBeLessThanOrEqual(10_000);
+  await db().rateLimit.updateMany({ where: { key: `open:${from}` }, data: { resetAt: new Date(0) } });
+  expect(await status("nadie")).toBe(200);
+});
+
 it("asks for Turnstile after several different addresses, not for waiting on one", async () => {
   await seed("hola");
   const from = "8.8.8.8";
   for (let i = 0; i < 20; i++) expect((await post(inbox, { address: "espera" }, from)).status).toBe(200);
-  for (let i = 0; i < 5; i++) expect((await post(inbox, { address: `x${i}` }, from)).status).toBe(200);
+  for (let i = 0; i < 5; i++) {
+    await skipWait();
+    expect((await post(inbox, { address: `x${i}` }, from)).status).toBe(200);
+  }
+  await skipWait();
   const blocked = await post(inbox, { address: "hola" }, from);
   expect([blocked.status, (await blocked.json()).error]).toEqual([403, "challenge"]);
   turnstileOk = false;
@@ -135,6 +159,15 @@ it("asks for Turnstile after several different addresses, not for waiting on one
 it("limits requests per IP", async () => {
   for (let i = 0; i < 90; i++) await post(inbox, { address: "espera" }, "7.7.7.7");
   expect((await post(inbox, { address: "espera" }, "7.7.7.7")).status).toBe(429);
+});
+
+it("limits count the IPv6 network and not the single address", async () => {
+  const { ipKey } = await import("../src/lib/ip");
+  expect(ipKey("2001:db8:1:2:3:4:5:6")).toBe("2001:db8:1:2::/64");
+  expect(ipKey("2001:0DB8:1:2::9")).toBe("2001:db8:1:2::/64");
+  expect(ipKey("2001:db8::1")).toBe("2001:db8:0:0::/64");
+  expect(ipKey("::1")).toBe("0:0:0:0::/64");
+  for (const ip of ["8.8.8.8", "::ffff:8.8.8.8", "unknown"]) expect(ipKey(ip)).toBe(ip);
 });
 
 describe("limits stored in the database", () => {

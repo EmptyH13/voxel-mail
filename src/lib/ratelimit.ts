@@ -2,6 +2,8 @@ import "server-only";
 import { db } from "./db";
 
 const MISS_WINDOW_MS = 15 * 60 * 1000;
+const OPENED_SECONDS = 60 * 60;
+const opened = new Map<string, number>();
 const counters = new Map<string, { count: number; resetAt: number }>();
 
 export async function allow(key: string, limit: number, windowSeconds: number): Promise<boolean> {
@@ -21,6 +23,15 @@ export async function allow(key: string, limit: number, windowSeconds: number): 
   return count <= limit;
 }
 
+export async function used(key: string): Promise<number> {
+  const current = await db().rateLimit.findUnique({ where: { key } });
+  return current && current.resetAt > new Date() ? current.count : 0;
+}
+
+export async function reset(key: string) {
+  await db().rateLimit.deleteMany({ where: { key } });
+}
+
 // Counts distinct addresses without messages, not requests: waiting for an email has no penalty.
 export function countMisses(ip: string): Promise<number> {
   return db().inboxMiss.count({ where: { ip, expiresAt: { gt: new Date() } } });
@@ -37,6 +48,19 @@ export async function addMiss(ip: string, target: string) {
 
 export async function clearMisses(ip: string) {
   await db().inboxMiss.deleteMany({ where: { ip } });
+}
+
+// One new inbox per wait period. Inboxes already open keep refreshing without a penalty.
+export async function allowOpening(ip: string, target: string, waitSeconds: number) {
+  const key = `opened:${ip}:${target}`;
+  if ((opened.get(key) ?? 0) > Date.now()) return true;
+  if (!(await used(key))) {
+    if (!(await allow(`open:${ip}`, 1, waitSeconds))) return false;
+    await allow(key, 1, OPENED_SECONDS);
+  }
+  if (opened.size > 10_000) opened.clear();
+  opened.set(key, Date.now() + OPENED_SECONDS * 1000);
+  return true;
 }
 
 // Regular traffic is limited in memory, per site instance, to keep the database free.

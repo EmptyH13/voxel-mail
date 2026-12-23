@@ -43,14 +43,17 @@ export function secretData(id: string, input: AccountInput) {
   return data;
 }
 
-export async function assertMailbox(mailboxId: string | null | undefined) {
+export async function assertMailbox(mailboxId: string | null | undefined, adminId: string) {
   if (!mailboxId) return;
-  const exists = await db().mailbox.findUnique({ where: { id: mailboxId }, select: { id: true } });
+  const exists = await db().mailbox.findFirst({
+    where: { id: mailboxId, adminId },
+    select: { id: true },
+  });
   if (!exists) throw new HttpError(400, "The linked address no longer exists.");
 }
 
 export async function makeMailboxPrivate(mailboxId: string, adminId: string, ip: string) {
-  const mailbox = await db().mailbox.findUnique({ where: { id: mailboxId } });
+  const mailbox = await db().mailbox.findFirst({ where: { id: mailboxId, adminId } });
   if (mailbox?.visibility !== "PUBLIC") return;
   await db().mailbox.update({ where: { id: mailboxId }, data: { visibility: "PRIVATE" } });
   await audit({
@@ -72,7 +75,7 @@ export function toAccountDto(
     mailbox: Pick<Mailbox, "id" | "localPart" | "domain" | "visibility"> | null;
   },
 ) {
-  const { passwordEnc, keyRecoveryEnc, securityMailEnc, mailbox, ...rest } = account;
+  const { adminId: _, passwordEnc, keyRecoveryEnc, securityMailEnc, mailbox, ...rest } = account;
   return {
     ...rest,
     has: {
