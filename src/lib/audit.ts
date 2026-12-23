@@ -4,6 +4,7 @@ import { db } from "./db";
 export const AUDIT_ACTIONS = {
   login: "Signed in",
   login_failed: "Failed sign-in",
+  login_no_code: "Right password without a valid code",
   login_locked: "Sign-in locked for new devices",
   logout: "Signed out",
   admin_provisioned: "Admin created or reset",

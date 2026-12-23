@@ -355,6 +355,44 @@ it("missing codes count towards the lock", async () => {
   expect((await db().admin.findFirstOrThrow()).lockedUntil).not.toBeNull();
 });
 
+it("a remote attacker with the password cannot guess the code, and the owner is warned", async () => {
+  const middle = Math.floor(Date.now() / 30_000) * 30_000 + 15_000;
+  vi.useFakeTimers({ toFake: ["Date"], now: middle });
+  const { totpAt } = await import("@/lib/totp");
+  const { data } = await call("POST", "two-step", { body: { action: "start", current: PASSWORD } });
+  const step = Math.floor(Date.now() / 30_000);
+  const enabled = await call("POST", "two-step", {
+    body: { action: "enable", code: totpAt(data.secret, step - 1) },
+  });
+  const known = { cookie: enabled.response.headers.get("set-cookie")!.split(";")[0]! };
+  expect((await signIn(PASSWORD, known)).status).toBe(200);
+  expect((await signIn(PASSWORD, known)).status).toBe(200);
+
+  vi.setSystemTime(middle + 1000);
+  const attack = (code: unknown, headers = {}) =>
+    call("POST", "login", { anonymous: true, headers, body: { username: "root", password: PASSWORD, code } });
+  const valid = [step - 1, step, step + 1].map((s) => totpAt(data.secret, s));
+  const wrong = Array.from({ length: 40 }, (_, i) => String(100_000 + i)).filter((c) => !valid.includes(c));
+  const guesses = await Promise.all(wrong.map((code) => attack(code)));
+  expect(guesses.every(({ status }) => status === 401)).toBe(true);
+  expect(await db().auditLog.count({ where: { action: "login_no_code" } })).toBe(5);
+
+  // Locked: not even the right code works, nor a forged or edited device cookie.
+  expect((await attack(valid[1])).status).toBe(401);
+  const [id, expires, signature] = known.cookie.split("=")[1]!.split(".");
+  for (const forged of [`${id}.${expires}.${"A".repeat(43)}`, `${id}.${Number(expires) + 1}.${signature}`]) {
+    expect((await attack(valid[1], { cookie: `device=${forged}` })).status).toBe(401);
+  }
+  for (const odd of [["1"], { a: 1 }, 123456, null]) expect((await attack(odd)).status).toBe(400);
+
+  vi.setSystemTime(middle + 2000);
+  expect((await signIn(PASSWORD, known)).status).toBe(200);
+  const stats = await call("GET", `stats?since=${new Date(0).toISOString()}`);
+  expect(stats.data.passwordKnown.ip).toMatch(/^10\.0\.0\./);
+  await db().admin.updateMany({ data: { lockedUntil: null } });
+  expect((await attack(valid[1])).status).toBe(200);
+});
+
 it("only the owner manages admins", async () => {
   const add = (username: string, current = PASSWORD) =>
     call("POST", "admins", { body: { username, password: "clave-para-otro", current } });

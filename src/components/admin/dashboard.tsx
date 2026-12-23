@@ -42,6 +42,14 @@ export function Dashboard() {
     <div className="grid grid-cols-1 gap-8">
       <section>
         <h1 className="mb-4 text-3xl">Overview</h1>
+        {data?.passwordKnown && (
+          <p role="alert" className="slab mb-4 p-4 text-redstone">
+            Someone entered your correct password without a valid phone code on{" "}
+            {formatDate(data.passwordKnown.createdAt)}
+            {data.passwordKnown.ip && `, from ${data.passwordKnown.ip}`}. They did not get in. If it was
+            not you, change your password now.
+          </p>
+        )}
         {data?.failedSignIns && !dismissed && (
           <FailedSignIns {...data.failedSignIns} onClose={() => setDismissed(true)} />
         )}

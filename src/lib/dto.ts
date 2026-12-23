@@ -76,6 +76,7 @@ export interface StatsDto {
   accounts: number;
   storageBytes: number;
   storageLimitBytes: number;
+  passwordKnown: { ip: string | null; createdAt: string } | null;
   failedSignIns: { count: number; ip: string | null; createdAt: string } | null;
   lastBackup: string | null;
 }

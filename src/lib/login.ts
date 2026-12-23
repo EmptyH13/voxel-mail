@@ -101,13 +101,18 @@ async function checkStranger(
 
   const isLast = attempt?.failedAttempts === MAX_ATTEMPTS;
   const needsCode = admin.totpEnabledAt !== null;
-  if (allowed && matches && needsCode && !code && !isLast) return "code";
   if (allowed && matches && (!needsCode || (code && (await redeemCode(admin, code))))) {
     await db().admin.update({
       where: { id: admin.id },
       data: { failedAttempts: 0, lockedUntil: null, lockCount: 0 },
     });
     return true;
+  }
+
+  // Someone else may know the password, so the panel warns about it.
+  if (allowed && matches) {
+    await audit({ action: "login_no_code", adminId: admin.id, ip });
+    if (!code && !isLast) return "code";
   }
 
   if (attempt && isLast) {
