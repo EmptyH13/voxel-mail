@@ -6,6 +6,7 @@ import { MessageView } from "@/components/message-view";
 import { ReloadButton } from "@/components/reload-button";
 import { RelativeTime } from "@/components/relative-time";
 import type { MailboxDto, MessageDto, MessageSummaryDto, Page } from "@/lib/dto";
+import { Switch } from "./switch";
 import { Pager, query, Status, useApi, useDebounced, usePanel } from "./panel";
 
 export function Inbox({ mailboxId }: { mailboxId: string }) {
@@ -72,6 +73,16 @@ export function Inbox({ mailboxId }: { mailboxId: string }) {
     }
   }
 
+  async function update(body: Partial<Pick<MailboxDto, "visibility" | "active">>, message: string) {
+    try {
+      await api(`/mailboxes/${mailboxId}`, { method: "PATCH", body });
+      notify(message);
+    } catch (reason) {
+      notify((reason as Error).message, true);
+    }
+    mailbox.reload();
+  }
+
   const openSender = items.find(({ id }) => id === openId)?.fromAddress;
 
   if (mailbox.error && !mailbox.data) return <Status error={mailbox.error} />;
@@ -84,10 +95,7 @@ export function Inbox({ mailboxId }: { mailboxId: string }) {
         </Link>
         <h1 className="mt-1 text-3xl break-all">{mailbox.data?.address ?? "Inbox"}</h1>
         {mailbox.data && (
-          <p className="text-muted">
-            {mailbox.data.visibility === "PUBLIC" ? "Public" : "Private"},{" "}
-            {mailbox.data.active ? "active" : "disabled: not receiving mail"}
-          </p>
+          <Controls {...mailbox.data} onChange={update} />
         )}
       </div>
 
@@ -226,6 +234,45 @@ export function Inbox({ mailboxId }: { mailboxId: string }) {
           )
         )}
       </div>
+    </div>
+  );
+}
+
+function Controls(props: {
+  visibility: MailboxDto["visibility"];
+  active: boolean;
+  onChange: (
+    body: Partial<Pick<MailboxDto, "visibility" | "active">>,
+    message: string,
+  ) => Promise<void>;
+}) {
+  const { active, onChange } = props;
+  const isPublic = props.visibility === "PUBLIC";
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-4">
+      <Switch
+        label={isPublic ? "Public" : "Private"}
+        name="Anyone can open this inbox"
+        on={isPublic}
+        onToggle={() =>
+          onChange(
+            { visibility: isPublic ? "PRIVATE" : "PUBLIC" },
+            isPublic ? "Now private." : "Now public.",
+          )
+        }
+      />
+      <Switch
+        label={active ? "Active" : "Disabled"}
+        name="This address receives mail"
+        on={active}
+        onToggle={() =>
+          onChange({ active: !active }, active ? "No longer receives mail." : "Receiving mail again.")
+        }
+      />
+      <p className="text-sm text-muted">
+        {isPublic ? "Anyone with the address can read it." : "Only you can read it, here."}{" "}
+        {!active && "New mail is rejected."}
+      </p>
     </div>
   );
 }

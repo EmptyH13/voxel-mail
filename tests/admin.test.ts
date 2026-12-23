@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { globSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { NextRequest } from "next/server";
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { objects, r2State, startHarness, stopHarness } from "./harness";
 
 type Handler = (request: Request, context: { params: Promise<{ id: string } | undefined> }) => Promise<Response>;
@@ -92,6 +92,10 @@ beforeAll(async () => {
 afterAll(async () => {
   await db?.().$disconnect();
   await stopHarness();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 beforeEach(async () => {
@@ -306,6 +310,9 @@ it("each admin only sees and changes their own things", async () => {
 });
 
 it("asks new devices for the phone code, once per code", async () => {
+  // The clock stays inside one 30-second step, so the codes do not expire halfway.
+  const middle = Math.floor(Date.now() / 30_000) * 30_000 + 15_000;
+  vi.useFakeTimers({ toFake: ["Date"], now: middle });
   const { totpAt } = await import("@/lib/totp");
   const act = (body: unknown) => call("POST", "two-step", { body });
   expect((await act({ action: "start", current: "mala" })).status).toBe(400);
@@ -327,6 +334,8 @@ it("asks new devices for the phone code, once per code", async () => {
   expect((await withCode(undefined, "mala")).data.error).not.toBe("code");
   expect((await signIn(PASSWORD, known)).status).toBe(200);
   expect((await withCode(totpAt(setup.secret, step - 1))).status).toBe(401);
+  // The attempts above are close to the lock, which has its own tests.
+  await db().admin.updateMany({ data: { failedAttempts: 0 } });
   const fresh = totpAt(setup.secret, step + 1);
   const both = await Promise.all([withCode(fresh), withCode(fresh)]);
   expect(both.map(({ status }) => status).sort()).toEqual([200, 401]);
