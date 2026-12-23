@@ -89,7 +89,7 @@ export function InboxPanel(props: {
           <div className="grid place-items-center py-10 text-center">
             <p className="font-pixel text-2xl">No messages here</p>
             <p className="mt-1 max-w-xs text-muted">
-              Keep this open. New mail shows up on its own within 10 seconds.
+              Keep this open. New mail shows up here on its own.
             </p>
           </div>
         )}

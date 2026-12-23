@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { usePolling } from "@/lib/use-polling";
 
 interface Confirmation {
   title: string;
@@ -216,7 +217,7 @@ export function Modal(props: {
   );
 }
 
-export function useApi<T>(path: string, refreshMs?: number) {
+export function useApi<T>(path: string, refreshMs: number | null = null) {
   const { api } = usePanel();
   const [state, setState] = useState<{ data?: T; error?: string }>({});
   const [request, setRequest] = useState({ count: 0, background: false });
@@ -233,15 +234,10 @@ export function useApi<T>(path: string, refreshMs?: number) {
     return () => controller.abort();
   }, [api, path, request]);
 
-  useEffect(() => {
-    if (!refreshMs) return;
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") {
-        setRequest(({ count }) => ({ count: count + 1, background: true }));
-      }
-    }, refreshMs);
-    return () => clearInterval(timer);
-  }, [refreshMs]);
+  usePolling(
+    () => setRequest(({ count }) => ({ count: count + 1, background: true })),
+    refreshMs,
+  );
 
   const reload = useCallback(
     () => setRequest(({ count }) => ({ count: count + 1, background: false })),

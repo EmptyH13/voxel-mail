@@ -171,7 +171,8 @@ Your domain never sends mail, so tell other servers to reject anything that clai
 
 ## Public site
 
-- Typing the alias is enough; the domain is filled in. The inbox refreshes every 10 seconds while the tab is visible.
+- Typing the alias is enough; the domain is filled in. The inbox refreshes every 10 seconds, every 30 after
+  5 minutes, and stops after 10 minutes without activity until someone moves the mouse, types or touches the screen.
 - A missing, private or disabled address looks exactly like an empty inbox.
 - After opening 6 different addresses without messages in 15 minutes, Turnstile is required.
 - The 3D view lowers its quality on slow devices. A flat 2D view replaces it without WebGL, with reduced motion or on
@@ -204,7 +205,7 @@ Checked in December 2026. Limits change, so check each pricing page.
 
 Netlify charges 15 credits per production deploy, 20 per GB of traffic, 10 per GB-hour of compute and 2 per 10,000
 requests. Twenty deploys use the whole month, so group your changes and use Deploy Previews, which are free.
-An open inbox makes 360 requests per hour, and also keeps the Neon database awake.
+An inbox in use makes up to 360 requests per hour, and also keeps the Neon database awake.
 
 ## Commands
 

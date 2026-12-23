@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MessageDto, MessageSummaryDto } from "@/lib/dto";
+import { usePolling } from "@/lib/use-polling";
 
 const REFRESH_MS = 10_000;
 
@@ -106,15 +107,12 @@ export function useInbox(onArrival: (count: number) => void) {
       }
       busy = false;
     };
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") void refresh.current();
-    }, REFRESH_MS);
     return () => {
       controller.abort();
-      clearInterval(timer);
       refresh.current = async () => {};
     };
   }, [address, status, onArrival]);
+  usePolling(reload, address && status === "idle" ? REFRESH_MS : null);
 
   return { inbox, status, error, open, solve, close, reload };
 }
