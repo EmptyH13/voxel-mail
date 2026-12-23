@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { MessageView } from "@/components/message-view";
+import { ReloadButton } from "@/components/reload-button";
 import { RelativeTime } from "@/components/relative-time";
 import type { MailboxDto, MessageDto, MessageSummaryDto, Page } from "@/lib/dto";
 import { Pager, query, Status, useApi, useDebounced, usePanel } from "./panel";
@@ -86,6 +87,7 @@ export function Inbox({ mailboxId }: { mailboxId: string }) {
             }}
           />
         </label>
+        <ReloadButton onReload={reload} />
         <button
           className="btn text-redstone"
           type="button"

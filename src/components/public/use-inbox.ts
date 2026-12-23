@@ -39,6 +39,7 @@ export function useInbox(onArrival: (count: number) => void) {
   const [status, setStatus] = useState<"idle" | "loading" | "challenge">("idle");
   const [error, setError] = useState("");
   const pending = useRef("");
+  const refresh = useRef<() => Promise<void>>(async () => {});
   const address = inbox?.address;
 
   const open = useCallback(
@@ -73,12 +74,14 @@ export function useInbox(onArrival: (count: number) => void) {
     setStatus("idle");
   }, []);
 
+  const reload = useCallback(() => refresh.current(), []);
+
   useEffect(() => {
     if (!address || status !== "idle") return;
     const controller = new AbortController();
     let busy = false;
-    const timer = setInterval(async () => {
-      if (busy || document.visibilityState !== "visible") return;
+    refresh.current = async () => {
+      if (busy) return;
       busy = true;
       try {
         const { messages } = await post<{ messages: MessageSummaryDto[] }>(
@@ -102,12 +105,16 @@ export function useInbox(onArrival: (count: number) => void) {
         } else setError((reason as Error).message);
       }
       busy = false;
+    };
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void refresh.current();
     }, REFRESH_MS);
     return () => {
       controller.abort();
       clearInterval(timer);
+      refresh.current = async () => {};
     };
   }, [address, status, onArrival]);
 
-  return { inbox, status, error, open, solve, close };
+  return { inbox, status, error, open, solve, close, reload };
 }

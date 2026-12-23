@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { MessageView } from "@/components/message-view";
+import { ReloadButton } from "@/components/reload-button";
 import { RelativeTime } from "@/components/relative-time";
 import type { MessageDto } from "@/lib/dto";
 import { fetchMessage, type OpenInbox } from "./use-inbox";
@@ -11,8 +12,9 @@ export function InboxPanel(props: {
   error: string;
   challenge: React.ReactNode;
   onClose: () => void;
+  onReload: () => Promise<void>;
 }) {
-  const { inbox, error, onClose } = props;
+  const { inbox, error, onClose, onReload } = props;
   const [openId, setOpenId] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), [openId]);
@@ -22,11 +24,11 @@ export function InboxPanel(props: {
       aria-label={`Inbox of ${inbox.address}`}
       className="slab pointer-events-auto flex max-h-[68dvh] min-h-0 w-full flex-col lg:max-h-full lg:self-start lg:w-[44vw] lg:max-w-2xl"
     >
-      <header className="flex items-center gap-3 border-b-2 border-edge px-4 py-3">
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b-2 border-edge px-4 py-3">
         <h2
           ref={heading}
           tabIndex={-1}
-          className="min-w-0 flex-1 text-2xl break-all outline-none"
+          className="min-w-0 flex-1 text-2xl break-all outline-none max-sm:basis-full"
         >
           {inbox.address}
         </h2>
@@ -35,9 +37,12 @@ export function InboxPanel(props: {
             Back to inbox
           </button>
         ) : (
-          <button className="btn" type="button" onClick={onClose}>
-            Close
-          </button>
+          <div className="flex shrink-0 flex-wrap justify-end gap-2">
+            <ReloadButton onReload={onReload} disabled={Boolean(props.challenge)} />
+            <button className="btn" type="button" onClick={onClose}>
+              Close
+            </button>
+          </div>
         )}
       </header>
       <p className="border-b-2 border-edge bg-night px-4 py-2 text-sm text-gold">

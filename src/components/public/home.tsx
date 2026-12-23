@@ -31,7 +31,7 @@ export function Home({ domain, siteKey }: { domain: string; siteKey: string }) {
   const onArrival = useCallback((count: number) => {
     if (count) setBurst((current) => ({ id: current.id + 1, count }));
   }, []);
-  const { inbox, status, error, open, solve, close } = useInbox(onArrival);
+  const { inbox, status, error, open, solve, close, reload } = useInbox(onArrival);
   const hasMail = Boolean(inbox?.messages.length);
 
   function submit(event: FormEvent) {
@@ -90,6 +90,7 @@ export function Home({ domain, siteKey }: { domain: string; siteKey: string }) {
               error={error}
               challenge={challenge}
               onClose={close}
+              onReload={reload}
             />
           ) : (
             <form onSubmit={submit} noValidate className="slab pointer-events-auto p-4 sm:p-5">
