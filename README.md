@@ -148,7 +148,7 @@ Paste the same secret you set in `.env`.
 
 If it does not show up, run `npx wrangler tail` inside `worker` and send another email:
 
-| Message | Likely cause |
+| Message | Likely cause |.
 | --- | --- |
 | `responded 401` | `INBOUND_HMAC_SECRET` is not the same in the Worker and in Netlify |
 | `responded 500` | A variable is missing in Netlify, or Neon or R2 is failing. Check the function logs in Netlify |
