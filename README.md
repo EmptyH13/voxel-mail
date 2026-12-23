@@ -108,6 +108,7 @@ Netlify has to build the project itself: password hashing uses a native library 
    Mark the keys, secrets and `DATABASE_URL` as secret values.
 4. Connect your GitHub account under **User settings → Connected accounts**. The Free plan blocks deploys of private
    repositories when the author of the commit is not a member of the Netlify team.
+   If it still blocks your own commits, make the repository public (it holds no secrets) or contact Netlify support.
 5. Deploy, then open **Domain management** and add your domain. If the site asks visitors to log in to Netlify, allow
    public access to production in the project's visitor access settings.
 6. In Cloudflare, under **DNS → Records**, add these two with the proxy **off** (grey cloud, *DNS only*):

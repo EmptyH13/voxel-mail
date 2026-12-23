@@ -122,6 +122,11 @@ function PlantField({ plants, flower }: { plants: World["plants"]; flower: boole
         transformed.x += sin(uWind * 1.7 + root.x * 0.6 + root.y * 0.4) * sway;
         transformed.z += cos(uWind * 1.3 + root.y * 0.7) * sway;`,
       );
+      // Double-sided materials flip the normal of back faces, which would leave them unlit.
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <normal_fragment_begin>",
+        "#include <normal_fragment_begin>\nnormal = normalize(vNormal);",
+      );
     };
     return result;
   }, [flower]);
